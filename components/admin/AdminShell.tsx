@@ -41,6 +41,7 @@ const NAV = [
   { href: "/admin/students", label: "Foydalanuvchilar", icon: "👥", key: null, group: null, mentor: false },
   { href: "/admin/schools", label: "Maktab va sinflar", icon: "🏫", key: null, group: null, mentor: false },
   { href: "/admin/content", label: "Sahifa matnlari", icon: "✍️", key: null, group: null, mentor: false },
+  { href: "/admin/audit", label: "Amallar jurnali", icon: "🛡️", key: null, group: "Bosh admin", mentor: false, owner: true },
 ] as const;
 
 export default function AdminShell({ children }: { children: ReactNode }) {
@@ -104,7 +105,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
   const total = counts.challenges + counts.recycling + counts.research + counts.volunteers;
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname.startsWith(href));
-  const nav = NAV.filter((item) => isAdmin || item.mentor);
+  const nav = NAV.filter((item) => ("owner" in item && item.owner ? isOwner : isAdmin || item.mentor));
   const roleLabel = isOwner ? "Bosh admin" : isAdmin ? "Administrator" : "Tekshiruvchi";
   // Mentor sayt sozlamalari sahifasini ochsa (havola orqali) — kirishga ruxsat yo'q
   const blocked = !isAdmin && NAV.some((n) => !n.mentor && isActive(n.href));

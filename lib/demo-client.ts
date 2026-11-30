@@ -72,6 +72,15 @@ const DB: Record<string, any[]> = {
     { id: 61, student_id: "s-nodir", work_date: day(-9), title: "Boshlang‘ich sinflarga saralash darsi", description: "2-“A” va 2-“B” sinflarga chiqindi saralashni o‘ynab o‘rgatdik.", hours: 2, approved_hours: 2, proof_url: null, status: "approved", awarded_points: 20, reviewer_feedback: "Rahmat, zo‘r tashabbus!", submitted_at: ago(24 * 9), profiles: { full_name: "Nodir Ergashev" } },
     { id: 62, student_id: "s-nodir", work_date: day(-16), title: "Daraxt ekish kuni", description: null, hours: 4, approved_hours: 3.5, proof_url: null, status: "approved", awarded_points: 35, reviewer_feedback: null, submitted_at: ago(24 * 16), profiles: { full_name: "Nodir Ergashev" } },
   ],
+  game_saves: [],
+  audit_log: [
+    { id: 6, at: ago(0.3), actor: "s-jasur", actor_name: "Jasur Toshmatov", actor_role: "admin", action: "UPDATE", table_name: "profiles", record_id: "s-aziz", old_data: { role: "student" }, new_data: { role: "volunteer", _label: "Aziz Karimov" } },
+    { id: 5, at: ago(2), actor: "s-madina", actor_name: "Madina Yusupova", actor_role: "mentor", action: "UPDATE", table_name: "challenge_submissions", record_id: "41", old_data: { status: "pending", awarded_points: 0 }, new_data: { status: "approved", awarded_points: 30, _label: null } },
+    { id: 4, at: ago(5), actor: "s-jasur", actor_name: "Jasur Toshmatov", actor_role: "admin", action: "DELETE", table_name: "eco_events", record_id: "9", old_data: { id: 9, title: "Eski tadbir", start_date: "2026-10-01", event_type: "event" }, new_data: null },
+    { id: 3, at: ago(26), actor: "s-jasur", actor_name: "Jasur Toshmatov", actor_role: "admin", action: "PASSWORD", table_name: "profiles", record_id: "s-aziz", old_data: null, new_data: { _label: "Aziz Karimov", username: "aziz.k" } },
+    { id: 2, at: ago(30), actor: UID, actor_name: "Dilnoza Rahimova", actor_role: "admin", action: "INSERT", table_name: "challenges", record_id: "12", old_data: null, new_data: { id: 12, title: "Plastik butilkasiz hafta", description: "Bir hafta davomida plastik idish ishlatmang", points: 40, category: "Chiqindi" } },
+    { id: 1, at: ago(50), actor: "s-jasur", actor_name: "Jasur Toshmatov", actor_role: "admin", action: "UPDATE", table_name: "shop_items", record_id: "3", old_data: { price: 250 }, new_data: { price: 300, _label: "Suv idishi" } },
+  ],
   shop_items: [
     { id: 1, title: "Eco Champion stikeri", description: "Noutbuk yoki kundalik uchun", icon: "🌿", price: 50, stock: null, for_class: false, active: true, sort_order: 1 },
     { id: 2, title: "Eco daftar", description: "Qayta ishlangan qog‘ozdan", icon: "📒", price: 120, stock: 15, for_class: false, active: true, sort_order: 2 },
@@ -130,6 +139,8 @@ const sortClasses = (list: any[]) =>
 const FUND_VOTES: Record<number, number> = { 90: 14, 91: 22, 92: 9 };
 let myVote: number | null = null;
 let timoOutfit = "leaf";
+let demoSessionGone = false;
+const DEMO_FILES: Record<string, string> = {};
 const GAME = { best: 0, rewarded: false };
 
 const RPC: Record<string, (p: any) => any> = {
@@ -233,6 +244,23 @@ const RPC: Record<string, (p: any) => any> = {
     return null;
   },
   get_goal_auto: () => [{ active_pct: 46, classes_pct: 75, paper_kg: 142.5, plastic_kg: 63.2, research: DB.eco_research.filter((r) => r.status === "published").length }],
+  my_sessions: () => [
+    { id: "sess-1", created_at: ago(200), last_active: ago(0), user_agent: navigator.userAgent, ip: "195.158.1.20", current: true },
+    { id: "sess-2", created_at: ago(400), last_active: ago(20), user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1", ip: "84.54.70.11", current: false },
+    ...(demoSessionGone ? [] : [{ id: "sess-3", created_at: ago(900), last_active: ago(70), user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36", ip: "213.230.80.5", current: false }]),
+  ],
+  revoke_my_session: (p) => {
+    if (p.p_id === "sess-3") demoSessionGone = true;
+    return true;
+  },
+  admin_device_counts: () => DB.profiles.map((x: any, i: number) => ({ user_id: x.id, devices: i === 0 ? 3 : (i % 3) + 1, last_active: ago(i) })),
+  update_my_profile: (p) => {
+    const name = String(p.p_full_name ?? "").replace(/\s+/g, " ").trim();
+    if (name.length < 3 || name.length > 60) throw new Error("Ism 3–60 ta belgidan iborat bo‘lsin");
+    DB.profiles[0].full_name = name;
+    DB.profiles[0].avatar_url = p.p_avatar_url ?? null;
+    return null;
+  },
   admin_set_password: () => null,
   get_school_overall_impact: () => [
     { paper_kg: 142.5, plastic_kg: 63.2, recycling_kg: 205.7, recycling_points: 5140, approved_challenges: 87, challenge_points: 2310, total_points: 7450, active_students: 126 },
@@ -376,7 +404,7 @@ class Query {
     if (this.op === "upsert") {
       const list = Array.isArray(this.payload) ? this.payload : [this.payload];
       list.forEach((p: any) => {
-        const ex = rows.find((r) => r.key === p.key);
+        const ex = rows.find((r) => (p.key !== undefined ? r.key === p.key : p.student_id !== undefined && r.student_id === p.student_id));
         if (ex) Object.assign(ex, p);
         else rows.push({ ...p });
       });
@@ -476,7 +504,8 @@ export function createDemoClient(): any {
         emit("SIGNED_IN");
         return { data: { user: { ...USER, identities: [{}] }, session: { user: USER } }, error: null };
       },
-      async signOut() {
+      async signOut(opts?: { scope?: string }) {
+        if (opts?.scope === "others") return { error: null };
         setLoggedIn(false);
         emit("SIGNED_OUT");
         return { error: null };
@@ -497,8 +526,11 @@ export function createDemoClient(): any {
       }),
     storage: {
       from: () => ({
-        upload: async () => ({ data: {}, error: null }),
-        getPublicUrl: () => ({ data: { publicUrl: "" } }),
+        upload: async (path: string, file: Blob) => {
+          DEMO_FILES[path] = URL.createObjectURL(file);
+          return { data: {}, error: null };
+        },
+        getPublicUrl: (path: string) => ({ data: { publicUrl: DEMO_FILES[path] ?? "" } }),
         remove: async () => ({ data: [], error: null }),
         createSignedUrls: async () => ({ data: [], error: null }),
         createSignedUrl: async () => ({ data: null, error: { message: "demo" } }),

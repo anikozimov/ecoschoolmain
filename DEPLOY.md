@@ -174,3 +174,20 @@ SQL (tartib bilan, qayta ishga tushirish xavfsiz):
 - **Timo bog'i** (`/timo`): tasdiqlangan ishlar (challenge + tadqiqot + volontyorlik) soniga qarab bog' o'sadi: 1 — gullar, 3 — kapalaklar, 5 — Timo uyi, 7 — qushlar, 10 — daraxt, 15 — hovuz, 20 — Yashil vodiy, 25 — shamol generatori, 30 — o'rmon, 40 — Tog' etagi, 50 — kamalak. Hech narsa yo'qolmaydi.
 - Timo kiyimlari darajaga qarab ochiladi (server tekshiradi). Har sahifada kichik Timo yordamchi bor.
 - Yangi shriftlar: `package.json` o'zgardi — GitHub'ga u ham yuklanishi kerak.
+
+## "Timo: Eko-shahar" o'yini (2026-noyabr oxiri)
+
+SQL: `supabase/migrations/20261129_ecocity.sql` (o'yinni serverda saqlash; qayta ishga tushirish xavfsiz).
+
+- `/game` — eski saralash o'yini o'rniga. Ikki qism: **Eko-detektiv** (8 ta tergov, dalillar, sabab + 2 yechim) va **Eko-shahar** (joy tanlab qurish, qo'shnilar bonusi, energiya, chiqindi, kunlik simulyatsiya, binolarni 3 darajagacha yaxshilash).
+- 4 mavze: Changli mavze → Daryo bo'yi → Sanoat zonasi → Yashil tepalik (tergovlar bilan ochiladi).
+- O'yin brauzerda va serverda saqlanadi (telefon ↔ kompyuter). Profilga kuniga ko'pi bilan 10 ball (avvalgi `submit_game_score`).
+- O'yin mexanikasi: `lib/ecocity/engine.ts`, ma'lumotlar: `lib/ecocity/data.ts`.
+
+## Amallar jurnali, qurilmalar, profil tahriri (2026-11-30)
+
+SQL: `supabase/migrations/20261130_audit_devices_profile.sql` (qayta ishga tushirish xavfsiz).
+
+- **Amallar jurnali** (`/admin/audit`, faqat bosh admin): admin va mentorlarning har bir qo'shish / o'zgartirish / o'chirish amali, rol o'zgarishi va parol tiklash avtomatik yoziladi (parolning o'zi yozilmaydi). Jurnalni hech kim sayt orqali o'zgartira yoki o'chira olmaydi.
+- **Qurilmalar**: profilda "Qurilmalarim" — akkaunt ochiq turgan qurilmalar (so'nggi 30 kun), keraksizidan chiqarish. Admin "Foydalanuvchilar"da har bir odamning qurilmalar sonini ko'radi.
+- **Profil**: foydalanuvchi o'z ismini tuzatadi va rasm qo'yadi (`avatars` bucket, rasm 320×320 ga kichraytiriladi, joylashuv ma'lumotlari o'chadi).

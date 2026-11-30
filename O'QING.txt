@@ -1,0 +1,144 @@
+ECO SCHOOL — YANGILANISH (24–30-noyabr, hammasi bitta faylda)
+==============================================================
+
+ICHIDA NIMA BOR
+- app, components, lib, public, supabase — sayt fayllari (o'zgarganlari)
+- package.json, package-lock.json — yangi shriftlar va ikonkalar uchun
+- supabase/migrations — Supabase uchun SQL fayllar
+- DEPLOY.md — barcha yangi bo'limlar tavsifi
+
+1-QADAM. SUPABASE (SQL)
+Supabase → SQL Editor → New query. Quyidagi fayllarni SHU TARTIBDA
+birma-bir to'liq qo'yib Run qiling (avval ishga tushirganlarini qayta
+ishga tushirish xavfsiz):
+  1) supabase/migrations/20261124_class_recycling.sql
+  2) supabase/migrations/20261124_mentors.sql
+  3) supabase/migrations/20261126_eco_platform.sql
+  4) supabase/migrations/20261127_volunteers_game.sql
+  5) supabase/migrations/20261128_timo_garden.sql
+  6) supabase/migrations/20261129_ecocity.sql
+  7) supabase/migrations/20261130_audit_devices_profile.sql
+Har biridan keyin "Success" chiqishi kerak.
+
+2-QADAM. GITHUB
+github.com/anikozimov/ecoschool → Add file → Upload files.
+Zip'ni oching va app, components, lib, public, supabase papkalarini
+PAPKASI BILAN, hamda package.json va package-lock.json fayllarini
+sudrab tashlang → Commit changes.
+(Papkalarni ochib ichidagi fayllarni alohida tashlamang!)
+
+3-QADAM. TEKSHIRISH
+Cloudflare build tugashini kuting (2–3 daqiqa), so'ng saytni Ctrl+F5
+bilan yangilang.
+
+XAVFSIZLIK BO'YICHA
+- Bu arxivda hech qanday maxfiy kalit, parol yoki .env fayl YO'Q (tekshirildi).
+- Cloudflare'da faqat NEXT_PUBLIC_SUPABASE_URL va
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY turadi. "service_role" kalitni
+  hech qachon saytga, GitHub'ga yoki Telegram'ga qo'ymang.
+- Bosh admin faqat Supabase SQL Editor'da tayinlanadi; sayt orqali uni
+  hech kim o'chira yoki pasaytira olmaydi.
+- Yangi "Amallar jurnali"ni faqat bosh admin ko'radi, uni hech kim
+  o'chira olmaydi.
+- Tavsiya: bosh admin paroli kamida 12 belgi bo'lsin va boshqa joyda
+  ishlatilmasin. Profil → "Qurilmalarim"da notanish qurilma bo'lsa —
+  chiqarib yuboring.
+- Arxivni faqat rasmiy manbadan (shu suhbatdan) oling; fayllar
+  butunligini pastdagi SHA-256 ro'yxati bilan solishtirish mumkin.
+
+SHA-256 (fayllar butunligi):
+26712bff54cf4aae649892873c4a220d7be31fff2540d2eab5153a6c922111b6  ./DEPLOY.md
+478f28c0cc40cc81a8974a60162fddc761c26456c529280da40df1ccd8c54bf0  ./app/(site)/calendar/page.tsx
+f0b2f6a3303fdf770c7beeed25e53f860b5c9d583927845d8092f5273efe1ba3  ./app/(site)/certificate/page.tsx
+f2b5226215e0b77c2659d2f4bb581802948032b173c32027bb3dfc4befeb4132  ./app/(site)/challenges/page.tsx
+6af8bf304b7d33c7d548d7ebb5840e96b824ad0101b9455292b8b43199c75ed6  ./app/(site)/class-leaderboard/page.tsx
+39d04a271bbae8dd9829c1979a966bc2d8d4b8af34a95a2b694f377536dad757  ./app/(site)/game/page.tsx
+7aefd863283c8c085e6a9d1f4263f208989aa033c00761a8ebcfa8d1467a1931  ./app/(site)/green-flag/page.tsx
+aa57540a308416e63acbbf343961bdee9735f0c6a026422599bebb462fa1fa6b  ./app/(site)/impact/page.tsx
+114931589d12173043a9ca9f99389a5cfd3b3974109d71920d797871e71e55bb  ./app/(site)/layout.tsx
+3e2f79b985db481b446a0ad23bf4ab53b3ce8744dd94f5baf187e29cb45c9e7c  ./app/(site)/leaderboard/page.tsx
+a852bd4ad897da462dd9e2883e12d3d2573feb29171c40c588c860d8f7d88a37  ./app/(site)/league/page.tsx
+5c8e274b17b79193520a360a360a9a1bc2ea3bd10c393872df9feb6b44d43746  ./app/(site)/mentors/page.tsx
+70f1edc74cd7a1fb080db766fcc30d8192eeb27efc1c731e1767d2ebed94ad3f  ./app/(site)/page.tsx
+2f4f85e4f0d40813639d4c7c57af3b7b762a72073e082161f374de8d61612298  ./app/(site)/profile/page.tsx
+46a0a19e5b6cb2b8325dd67170fdef32aa20dbaf7f26dff4535c781c78b2e781  ./app/(site)/recycling/page.tsx
+dcae3b104141b161beea6b6321c53439fb68b18b6400cb44a4dd60d384b45beb  ./app/(site)/research/page.tsx
+ae7ec5a6224dbeabaf42b38c4378242f74afc5c675080e97e7993bcf1e2d986f  ./app/(site)/shop/page.tsx
+4f6267be851f8c974314a3e6470187a6c61434e5adcb09ae7ea555bc724da44a  ./app/(site)/timo/page.tsx
+db9378bcf199aca5023f2856d6d58555da96ff0fa7d1d37750c4026b57ff4aa7  ./app/(site)/volunteer/page.tsx
+80d01046111797fe73ca4e1eb9655279d32952f7aa3a79ecf4b724051308e12f  ./app/admin/audit/page.tsx
+96733a1b2044faf0171b66557145e7677fd620d52c9a3b7e48efb90ca9da0868  ./app/admin/batches/page.tsx
+adaad7f895e5078764a463620c0764dc4ce79cc853664e39cf17abd60bd994c4  ./app/admin/challenge-list/page.tsx
+9e64cc091000040cf934adf4105aead7f17449d70a4559731bef0e63dd03111b  ./app/admin/challenges/page.tsx
+75596c4202433d8aa951d0ffcffe84137cf1fd96d269f1d5cdab3598babe8b53  ./app/admin/greenflag/page.tsx
+bb974a5b6634d349793e12a449fda1085b8aa0d41be90f174937195372787532  ./app/admin/mentors/page.tsx
+9ef75d0713e4a979ded9d9e3a478a0989d2a134bd17c3768e6a45b6ca159131b  ./app/admin/page.tsx
+d7827242c41dceb1ab237b36529c7cb5a718565e5a4de15bd0fc2ea2ed8d5f2f  ./app/admin/recycling/page.tsx
+453be12188d6ee9388b1ef5f4dc6e9b422390289a24529088e2e8ea9d86c4ad7  ./app/admin/report/page.tsx
+88f918d25b6669520222fbf9a84d4c93daac0dcca0e01a2d51f6b5eb909bed09  ./app/admin/research/page.tsx
+433cf7a84b22aab726b7a8b0da8edc9e4e5f4e5a1455d5f63a99ce3b378979d7  ./app/admin/schools/page.tsx
+ce6282d4e87df1e33701dcc590d10c7fbe32e21a51b434cf4bc54d85f03bffec  ./app/admin/shop/page.tsx
+aaf147d09629d682380c809c559e597a081dd6fe604de2556e6dd22331ec2d9d  ./app/admin/students/page.tsx
+22c3a12fa0174086713cf7bab8a669f63279e00441198acd84abe2f3964a5b03  ./app/admin/volunteers/page.tsx
+b1834bfdd7c1bb796d9ab646652ad944fa33b2ddd9b4d0de10b59d5fe2707af9  ./app/favicon.ico
+d956d80d4c941b06b5efa3c09f94ade184f5c61c120e41277771dd268773a273  ./app/globals.css
+6858dcae9f74a1fd1e6ea1cab2a752cc9eeefdd84b05d39f379b26e18caa52f2  ./app/layout.tsx
+b58ab4827caf2cde34d48baa2674fa9bfe8110fa89f356852d551447b02cb185  ./app/login/page.tsx
+dcf21176675c7688e9efc62d3c5dcec005b4d5cf18da63c6c9e762d0bf391b30  ./components/Ambient.tsx
+f08a5bd15b1dcc679ce81a11d9285c7d355e98f5a98074eec4bbde1042f85885  ./components/Avatar.tsx
+3ecd39ce65cf0c6de1e90cc6f7d21cbf30b93666d256e4bb3d2570605e324af4  ./components/BottomDock.tsx
+430c5748afc1674506ef27e5efec562b7bcce5f3503ba1fb2c0a57a99fb8fca1  ./components/EffectsToggle.tsx
+068ced6b442680b339dc2783a6daddeca176f104f563e3ebb5e27bf479a5e1d4  ./components/Emblem.tsx
+5c9b8adf67dd41babc524568d56cd51481158009263996cd2f42aad17da6551e  ./components/NavIcon.tsx
+60b2ce6f7edcb184d1c5558616d2efe898f20ad35453838736d0c3c1129fdbff  ./components/Podium.tsx
+890f23e23151639ed8d117078cd775a6da6064fe99886ce889f01858c3e8bcb0  ./components/RecyclingExtras.tsx
+046fbd8cd9ea3ef0c503e40bcaabdbc3019f8234d06295af85c6dccbd776fb7e  ./components/SetupNotice.tsx
+c0199fa801c1fe89d3f586907d90845da98655dc407e0561e55347f036698032  ./components/SiteFooter.tsx
+667e0546ef467f3dac77fabc275536142b952215e14855350ee25ae780e2da5e  ./components/SiteHeader.tsx
+6f56d132826085497fafb52e8577e7a2ca2efc6dce7c2b725203495a3cf8c28a  ./components/admin/AdminShell.tsx
+e03e32aa08db99838022c4f83c621c11d284557a16d57024f937fb1ad551655b  ./components/brand.tsx
+0ee3c6f2916b1090550928c1a02228e4c2c9c9e7055db3574b7246e686fe547f  ./components/demo/DemoApp.tsx
+9d580f5cbf476f6a0a16ea04478912860fae1282ab3d7bba1390c2cfd8e11769  ./components/ecocity/Art.tsx
+44055513093af5ff324739697cbee056c934e088b9f9d0a5a0f1b9dfa3fa21c8  ./components/ecocity/CityMap.tsx
+18c1217cc88e9bef12546f3885f421b69459a6258b6e83793298153256924875  ./components/ecocity/Detective.tsx
+c79af8177e0f4b2ac2c7a961544da2ea9d7c9123d5cbd04187568a88c747c0ca  ./components/effects.tsx
+47a3704af15f485aac977c379560f721f5827749a4df0817cb9a098b75cd69c5  ./components/profile/Devices.tsx
+39d485aea179bd2c47b1bbf8e83789cd5f4b69bbc1d19729f4dd35896ff95aed  ./components/profile/ProfileEditor.tsx
+d44105dabbe80bcf0f8131f543575ec2fea9b7c0f1ffb5091e3ebd8554abfde5  ./components/timo/TimoBuddy.tsx
+107b191982e7ddb4955ccc7d1993de8d49c61bc8a3cb6bcd032c007024b3d371  ./components/timo/TimoFigure.tsx
+f8484ccd940e605de4eaa91699881a920321902f6790626ed8bd89fc2ef2b456  ./components/timo/TimoGarden.tsx
+b3ee99e8573f2c53aac49c684c9fd8b174df270877176f10784e4e1e1f1241ee  ./components/ui.tsx
+221af2eb8a65bfa100ec59bb5821f0d0a7a6395734152bb3c2546f8600abb3d0  ./lib/batches.ts
+a046e33dcd9484662e9831fba09921d0080735f4abcc5eb3bc7af4fc99219be3  ./lib/content.ts
+83b6a12e33ff3dcb2dd3d8a6f5a5e35a764e48246f93a3a89cf25f01459e9b57  ./lib/demo-client.ts
+6afe13d606c7c7f529d919e3049171ab1791a658f2c425ee737a7cb6c5df0309  ./lib/eco.ts
+a31a95bbd05153c1d2eb6a2d834c9a40995f179f2158816d51b2ca6303a39a17  ./lib/ecocity/data.ts
+b5eb3c0b66320ea2de77693b72c83fa4ec9ae8ce875852ee8577c1de91842fc6  ./lib/ecocity/engine.ts
+e6544f4a45fc3f5597ee506793bf96ec03796f81740d49c43ffc2ce753f0be5d  ./lib/ecocity/save.ts
+edd43755218a9f86c3b9693f92d473049b4ad85d7f371e96afaaaa38affe9ae9  ./lib/effects-pref.ts
+4b5fa5a73ce5cc32768d7308462d347eaf0932875a447bc17a15c0fa26dc042c  ./lib/game.ts
+1d97733d989d7eb16f2d1284a7d2b71cdbab835c2b2ece8f704881d1892f9547  ./lib/greenflag.ts
+fffd28017f11c880c4c4b7d06885cd057ce7d86362da6e7e5e5f2f6e57593292  ./lib/image.ts
+7cb2756cf0436f92e8635695b106e6e47168e98db0b080b1f171c56cf802ed07  ./lib/login.ts
+6bb409add6c07eb0f2083e8eed7019a1c566f077a9de3a9d8d06708bf1a03f9d  ./lib/mentors.ts
+d85509908a01aa6ad4f07f06cdffd32e9c734154b109253d502b265b73cdfc16  ./lib/perf.ts
+3ccd9fbf1309a7fdc0b7ef65906adb2855252e6e516595a260383811ad13dab7  ./lib/session.tsx
+fa96fa815b06060eba23963b5484bb51b586faaad01650d8e3d81ed72ea77b75  ./lib/timo.ts
+771807791421f24bd1efbdccb5f3aafd8d278f53a4f6c7ac5673e19ae1b944bf  ./lib/volunteer.ts
+b260071faa4233caa76a021fe49b0d851f4678a832cc865dd60c163f3ceed8bd  ./package-lock.json
+de4cecfadbc674f5f0a20575a8a886359668b3f9d0d0be423eddd2636707150a  ./package.json
+3e2bf9df02d4ce0d5158b8da87e429ce4df791611f2acb782dae7016ab533372  ./public/eco-logo-apple.png
+9af12dc5775a4cab741596ba4adbffded48bd96b9035bcfe9c7c0a6016c17ba9  ./public/eco-logo.svg
+1467c3204e0b510803c2d18fdadc3625125e44a90ee27a310b4305e5df7dbd73  ./public/emblem.svg
+362114ee34cd8878e0fedb05164b388ec559952bc7efb4c79b4ceba78ac2f748  ./public/icon-192.png
+11cb2ffd9c36775adf0992ab473a21431298c0c59bba788020679e5d1d649bcf  ./public/icon-512.png
+c40b5e9812a650284721a54cac1b9b0c07b07582dd479543017e3a78a1659d29  ./public/timo-sm.webp
+ba8c64ea070f2a4c91b25e0af8c9236ab8f8ee3764cb04c02bb2354c85a44bce  ./public/timo.webp
+d3019b40aae539fffd588cef2200d344ef528e03158fe4017ccbd011e50d38e6  ./supabase/migrations/20261124_class_recycling.sql
+d2832b0a6fb2c1419ef50bfdc402046938187a2ac7571cdf0c4e03667e17183f  ./supabase/migrations/20261124_mentors.sql
+3ace48d5cc45f32e5d0c575e10f55cb6e603a2bf7ad188367b18c363a7e0c4ce  ./supabase/migrations/20261126_eco_platform.sql
+7dfb366293f8e10ab3e6f15f339260f95600e7e6fa15c785cd1f454f4e659aed  ./supabase/migrations/20261127_volunteers_game.sql
+a3fa798a0a243055dd4565ca3cfe65946f929e377c57f6f7a04c6ec17cc04125  ./supabase/migrations/20261128_timo_garden.sql
+69c0ed9e83a0c2795648fbfe0118320e33cc37dbed5cbc40066fa04e1f715641  ./supabase/migrations/20261129_ecocity.sql
+b2d27213f2fe6a9eeed34372572b7b7781c26f7ce821701859cb429c33289f78  ./supabase/migrations/20261130_audit_devices_profile.sql
+7ca47331e95d66782f7c3cda96f04c782617f8e931b504c0b911fdb7a488c18b  ./supabase/schema.sql

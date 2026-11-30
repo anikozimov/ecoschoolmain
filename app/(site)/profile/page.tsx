@@ -7,7 +7,10 @@ import { displayLogin } from "@/lib/login";
 import { useAppRouter } from "@/lib/nav";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase";
-import { formatDate, initials, useSession } from "@/lib/session";
+import { formatDate, useSession } from "@/lib/session";
+import { Avatar } from "@/components/Avatar";
+import { Devices } from "@/components/profile/Devices";
+import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { LoginRequired, Skeleton, StatusBadge, type Status } from "@/components/ui";
 import { formatHours } from "@/lib/volunteer";
 import { ACHIEVEMENTS, levelOf, loadStats, loadWallet, type EcoStats, type Wallet } from "@/lib/eco";
@@ -31,6 +34,7 @@ export default function ProfilePage() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [stats, setStats] = useState<EcoStats | null>(null);
   const [volHours, setVolHours] = useState<number | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   useEffect(() => {
     if (!user || !isVolunteer) return;
@@ -145,9 +149,10 @@ export default function ProfilePage() {
         <FallingLeaves count={8} />
         <div className="relative flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-5">
-            <div className="grid h-20 w-20 shrink-0 place-items-center rounded-[1.75rem] bg-leaf-400 font-display text-3xl font-semibold text-forest-950 sm:h-24 sm:w-24">
-              {initials(profile?.full_name)}
-            </div>
+            <button type="button" onClick={() => setEditOpen(true)} className="group relative shrink-0 rounded-full" aria-label="Profil rasmini o‘zgartirish">
+              <Avatar name={profile?.full_name} url={profile?.avatar_url} className="h-20 w-20 text-3xl ring-4 ring-white/15 sm:h-24 sm:w-24" />
+              <span className="absolute -bottom-1 -right-1 grid h-8 w-8 place-items-center rounded-full bg-white text-sm text-[#12302a] shadow-md ring-2 ring-[#16352f] transition group-hover:scale-110">✏️</span>
+            </button>
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-leaf-300">
                 {isOwner ? "Bosh admin" : isAdmin ? "Administrator" : isStaff ? "Tekshiruvchi" : "Eko-qahramon"}
@@ -164,6 +169,9 @@ export default function ProfilePage() {
             {isStaff && (
               <Link href="/admin" className="btn btn-lime">⚙️ {isAdmin ? "Admin panel" : "Tekshiruv paneli"}</Link>
             )}
+            <button type="button" onClick={() => setEditOpen(true)} className="btn bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20">
+              Profilni tahrirlash
+            </button>
             <button onClick={logout} className="btn bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20">
               Chiqish
             </button>
@@ -313,6 +321,11 @@ export default function ProfilePage() {
         </section>
         </div>
       </div>
+
+      <div className="mt-6">
+        <Devices />
+      </div>
+      <ProfileEditor open={editOpen} onClose={() => setEditOpen(false)} />
     </div>
   );
 }

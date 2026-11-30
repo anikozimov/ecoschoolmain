@@ -2,468 +2,713 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import timoImg from "@/public/timo.webp";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import timoImg from "@/public/timo-sm.webp";
 import { createClient } from "@/lib/supabase";
-import { initials, useSession } from "@/lib/session";
-import { BEST_KEY, BINS, FACTS, ITEMS, WORLD, worldOf, type BinKey } from "@/lib/game";
+import { formatNumber, initials, useSession } from "@/lib/session";
+import { BUILD_ORDER, BUILDINGS, CASES, CLEAN_COST, DISTRICTS, GOAL, MODERNIZE_COST, SOURCES, TERRAIN_NAME, type BuildingKey, type CaseId, type DistrictId, type Terrain } from "@/lib/ecocity/data";
+import {
+  accuse,
+  build,
+  buildingUnlocked,
+  canBuild,
+  canUpgrade,
+  caseStatus,
+  cleanTile,
+  colOf,
+  demolish,
+  districtStats,
+  endDay,
+  energy,
+  idx,
+  investigate,
+  lvOf,
+  maxFocus,
+  modernize,
+  newGame,
+  placementScore,
+  questText,
+  solved,
+  timoTip,
+  totalStars,
+  upgrade,
+  upgradeCost,
+  rowOf,
+  type DayReport,
+  type GameState,
+  type Verdict,
+} from "@/lib/ecocity/engine";
+import { clearLocal, deleteServer, loadLocal, loadServer, newest, saveLocal, saveServer } from "@/lib/ecocity/save";
+import { CityMap, type MapMode } from "@/components/ecocity/CityMap";
+import { BuildingArt } from "@/components/ecocity/Art";
+import { CaseFile, CaseList, Deduction } from "@/components/ecocity/Detective";
 import { confetti } from "@/components/effects";
+import { ConfirmDialog, Modal, Skeleton } from "@/components/ui";
 
-type Item = { id: number; emoji: string; name: string; bin: BinKey; x: number; born: number; dur: number };
-type Top = { student_id: string; full_name: string | null; class_name: string | null; best: number };
-type Phase = "intro" | "play" | "over";
+type Tab = "build" | "case" | "quests" | "news";
+type TopRow = { student_id: string; full_name: string | null; class_name: string | null; best: number };
+const TUTORIAL_KEY = "eco-city-tutorial";
 
-const LIVES = 3;
-const ITEM = 56; // px
-
-function rnd<T>(list: readonly T[]) {
-  return list[Math.floor(Math.random() * list.length)];
+function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: "good" | "bad"; hint?: string }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-white px-3 py-2 ring-1 ring-line" title={hint}>
+      <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted">{label}</p>
+      <p className={`font-display text-lg font-semibold leading-tight ${tone === "good" ? "text-accent" : tone === "bad" ? "text-coral-500" : ""}`}>{value}</p>
+    </div>
+  );
 }
 
-export default function GamePage() {
+function Meter({ label, value, goal, icon }: { label: string; value: number; goal: number; icon: string }) {
+  const ok = value >= goal;
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-1 text-xs">
+        <span className="truncate font-semibold">
+          {icon} {label}
+        </span>
+        <span className={`font-semibold ${ok ? "text-accent" : "text-ink/70"}`}>{value}%</span>
+      </div>
+      <div className="relative mt-1 h-2 overflow-hidden rounded-full bg-ink/[0.07]">
+        <div className={`h-full rounded-full transition-all duration-700 ${ok ? "bg-accent" : value < 40 ? "bg-[#c84026]" : "bg-[#d99a1e]"}`} style={{ width: `${value}%` }} />
+        <span className="absolute top-0 h-full w-0.5 bg-ink/40" style={{ left: `${goal}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export default function EcoCityPage() {
   const { user, refresh } = useSession();
   const [supabase] = useState(() => createClient());
+  const [s, setS] = useState<GameState | null>(null);
+  const [serverReady, setServerReady] = useState(true);
+  const [district, setDistrict] = useState<DistrictId>("d1");
+  const [tab, setTab] = useState<Tab>("build");
+  const [pick, setPick] = useState<BuildingKey | null>(null);
+  const [target, setTarget] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [openCase, setOpenCase] = useState<CaseId | null>(null);
+  const [deduce, setDeduce] = useState(false);
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [report, setReport] = useState<DayReport | null>(null);
+  const [reward, setReward] = useState<number | null>(null);
+  const [toast, setToast] = useState<{ text: string; tone: "good" | "bad" | "info" } | null>(null);
+  const [clue, setClue] = useState<{ name: string; kind: string; text: string } | null>(null);
+  const [tutorial, setTutorial] = useState(0);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [top, setTop] = useState<TopRow[]>([]);
+  const uid = user?.id ?? null;
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [phase, setPhase] = useState<Phase>("intro");
-  const [score, setScore] = useState(0);
-  const [lives, setLives] = useState(LIVES);
-  const [combo, setCombo] = useState(0);
-  const [items, setItems] = useState<Item[]>([]);
-  const [paused, setPaused] = useState(false);
-  const [bubble, setBubble] = useState<{ text: string; good: boolean } | null>(null);
-  const [flash, setFlash] = useState<{ bin: BinKey; good: boolean; n: number } | null>(null);
-  const [best, setBest] = useState(0);
-  const [result, setResult] = useState<{ reward: number; rewardedToday: boolean; best: number } | null>(null);
-  const [top, setTop] = useState<Top[]>([]);
-  const [fact, setFact] = useState(FACTS[0]);
-
-  const arenaRef = useRef<HTMLDivElement>(null);
-  const gameRef = useRef<HTMLElement>(null);
-  const els = useRef(new Map<number, HTMLDivElement>());
-  const itemsRef = useRef<Item[]>([]);
-  const st = useRef({ time: 0, last: 0, nextSpawn: 0, id: 0, score: 0, lives: LIVES, combo: 0, correct: 0, paused: false });
-  const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const loadTop = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase.rpc("get_game_top");
-    setTop(((data as Top[]) || []).map((t) => ({ ...t, best: Number(t.best) })));
-  }, [supabase, user]);
-
-  useEffect(() => {
-    try {
-      setBest(Number(localStorage.getItem(BEST_KEY)) || 0);
-    } catch {
-      /* brauzer xotirasi yopiq */
-    }
-    loadTop();
-  }, [loadTop]);
-
-  const say = useCallback((text: string, good: boolean) => {
-    setBubble({ text, good });
-    if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
-    bubbleTimer.current = setTimeout(() => setBubble(null), 1600);
+  const say = useCallback((text: string, tone: "good" | "bad" | "info" = "info") => {
+    setToast({ text, tone });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
-  const level = () => 1 + Math.floor(st.current.correct / 6);
+  // Yuklash: brauzer + server, yangisi tanlanadi
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const local = loadLocal(uid);
+      let remote: GameState | null = null;
+      if (uid) {
+        const r = await loadServer(supabase);
+        remote = r.state;
+        if (alive) setServerReady(r.ready);
+      }
+      if (!alive) return;
+      const g = newest(local, remote) ?? newGame();
+      setS(g);
+      try {
+        if (!localStorage.getItem(TUTORIAL_KEY)) setTutorial(1);
+      } catch {
+        /* e‘tiborsiz */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [uid, supabase]);
 
-  const sync = () => setItems([...itemsRef.current]);
-
-  const finish = useCallback(async () => {
-    setPhase("over");
-    itemsRef.current = [];
-    setItems([]);
-    setFact(rnd(FACTS));
-    const final = st.current.score;
-    const localBest = Math.max(best, final);
-    setBest(localBest);
-    try {
-      localStorage.setItem(BEST_KEY, String(localBest));
-    } catch {
-      /* e’tiborsiz */
-    }
-    if (final > 0 && final >= localBest) confetti({ count: 90 });
-    if (user) {
-      const { data, error } = await supabase.rpc("submit_game_score", { p_score: final });
-      const row = (Array.isArray(data) ? data[0] : data) as { best: number; reward: number; rewarded_today: boolean } | null;
-      if (!error && row) {
-        setResult({ reward: Number(row.reward), rewardedToday: !!row.rewarded_today, best: Number(row.best) });
-        if (Number(row.reward) > 0) refresh();
-      } else setResult(null);
-      loadTop();
-    }
-  }, [best, user, supabase, refresh, loadTop]);
-
-  const loseLife = useCallback(
-    (text: string) => {
-      st.current.lives -= 1;
-      st.current.combo = 0;
-      setLives(st.current.lives);
-      setCombo(0);
-      say(text, false);
-      if (st.current.lives <= 0) finish();
+  useEffect(
+    () => () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
     },
-    [say, finish]
+    []
   );
 
-  function start() {
-    st.current = { time: 0, last: 0, nextSpawn: 400, id: 0, score: 0, lives: LIVES, combo: 0, correct: 0, paused: false };
-    itemsRef.current = [];
-    setItems([]);
-    setScore(0);
-    setLives(LIVES);
-    setCombo(0);
-    setResult(null);
-    setPaused(false);
-    setPhase("play");
-    say("Qani, ketdik! 🌍", true);
-    gameRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  const commit = useCallback(
+    (next: GameState) => {
+      setS(next);
+      saveLocal(uid, next);
+      if (uid && serverReady) {
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(() => saveServer(supabase, uid, next), 2500);
+      }
+    },
+    [uid, serverReady, supabase]
+  );
+
+  const loadTop = useCallback(async () => {
+    if (!uid) return;
+    const { data } = await supabase.rpc("get_game_top");
+    setTop(((data as TopRow[]) || []).slice(0, 8));
+  }, [uid, supabase]);
+
+  useEffect(() => {
+    if (tab === "news") loadTop();
+  }, [tab, loadTop]);
+
+  const d = s?.districts[district];
+  const isFixed = useCallback((t: Terrain) => !!s && !!SOURCES[t]?.until && solved(s, SOURCES[t]!.until!), [s]);
+  const stats = useMemo(() => (s ? districtStats(s, district) : null), [s, district]);
+  const en = useMemo(() => (s ? energy(s) : null), [s]);
+
+  // Xarita rejimi
+  const mode: MapMode = useMemo(() => {
+    if (!s || !d) return { kind: "idle" };
+    if (tab === "case" && openCase) {
+      const c = CASES.find((x) => x.id === openCase)!;
+      if (c.district === district && !s.cases[openCase]?.solved) {
+        const found = s.cases[openCase]?.found ?? [];
+        return { kind: "case", spots: c.spots.map((sp, k) => ({ i: idx(sp.col, sp.row), found: found.includes(k), label: sp.name })) };
+      }
+    }
+    if (tab === "build" && pick) {
+      const valid = new Set<number>();
+      d.tiles.forEach((_, i) => {
+        const r = canBuild({ ...s, coins: 1e9 }, district, i, pick);
+        if (r.ok) valid.add(i);
+      });
+      const sc = target !== null && valid.has(target) ? placementScore(s, district, target, pick) : null;
+      return { kind: "build", key: pick, valid, target: sc ? target : null, parts: sc?.parts ?? [], total: sc?.total ?? 0 };
+    }
+    return { kind: "idle" };
+  }, [s, d, tab, pick, target, openCase, district]);
+
+  function tap(i: number) {
+    if (!s || !d) return;
+    if (mode.kind === "case" && openCase) {
+      const c = CASES.find((x) => x.id === openCase)!;
+      const k = c.spots.findIndex((sp) => idx(sp.col, sp.row) === i);
+      if (k < 0) return;
+      const sp = c.spots[k];
+      if (s.cases[openCase]?.found.includes(k)) {
+        setClue({ name: sp.name, kind: sp.kind, text: sp.clue });
+        return;
+      }
+      const r = investigate(s, openCase, k);
+      if ("error" in r) return say(r.error, "bad");
+      commit(r.state);
+      setClue({ name: sp.name, kind: sp.kind, text: sp.clue });
+      return;
+    }
+    if (mode.kind === "build" && pick) {
+      if (!mode.valid.has(i)) {
+        const why = canBuild({ ...s, coins: 1e9 }, district, i, pick);
+        if (!why.ok) say(why.reason, "bad");
+        return;
+      }
+      if (target === i) return confirmBuild();
+      setTarget(i);
+      return;
+    }
+    setSelected(selected === i ? null : i);
   }
 
-  // O'yin sikli
-  useEffect(() => {
-    if (phase !== "play") return;
-    let raf = 0;
-    const tick = (now: number) => {
-      const s = st.current;
-      const dt = s.last ? Math.min(now - s.last, 50) : 16;
-      s.last = now;
-      if (!s.paused && s.lives > 0) {
-        s.time += dt;
-        const lvl = level();
-        // yangi chiqindi
-        if (s.time >= s.nextSpawn && itemsRef.current.length < Math.min(3, 1 + Math.floor(lvl / 3))) {
-          const it = rnd(ITEMS);
-          itemsRef.current.push({
-            id: ++s.id,
-            ...it,
-            x: 8 + Math.random() * 76,
-            born: s.time,
-            dur: Math.max(1700, 4600 - lvl * 320),
-          });
-          s.nextSpawn = s.time + Math.max(650, 1900 - lvl * 140);
-          sync();
-        }
-        // tushish
-        const h = (arenaRef.current?.clientHeight ?? 380) - ITEM - 8;
-        let missed: Item | null = null;
-        for (const it of itemsRef.current) {
-          const p = (s.time - it.born) / it.dur;
-          const el = els.current.get(it.id);
-          if (el) el.style.transform = `translate3d(-50%, ${Math.min(1, p) * h}px, 0) rotate(${p * 160 - 80}deg)`;
-          if (p >= 1 && !missed) missed = it;
-        }
-        if (missed) {
-          itemsRef.current = itemsRef.current.filter((i) => i !== missed);
-          sync();
-          loseLife(`${missed.emoji} yerga tushib qoldi!`);
-        }
+  function confirmBuild() {
+    if (!s || !pick || target === null) return;
+    const r = build(s, district, target, pick);
+    if ("error" in r) return say(r.error, "bad");
+    commit(r.state);
+    say(`${BUILDINGS[pick].name} qurildi · +${r.gained} eko-ball`, "good");
+    setTarget(null);
+    if (r.state.coins < BUILDINGS[pick].cost) setPick(null);
+  }
+
+  function act(kind: "clean" | "upgrade" | "demolish" | "modernize") {
+    if (!s || selected === null) return;
+    const r =
+      kind === "clean" ? cleanTile(s, district, selected) : kind === "upgrade" ? upgrade(s, district, selected) : kind === "demolish" ? demolish(s, district, selected) : modernize(s, district, selected);
+    if ("error" in r) return say(r.error, "bad");
+    commit(r.state);
+    say(kind === "clean" ? "Tozalandi! Havo yaxshilandi" : kind === "upgrade" ? `Yaxshilandi · +${"gained" in r ? r.gained : 0} eko-ball` : kind === "demolish" ? `Buzildi · +${"refund" in r ? r.refund : 0} tanga qaytdi` : "Zavod yashil zavodga aylandi!", "good");
+    if (kind !== "upgrade") setSelected(null);
+  }
+
+  async function nextDay() {
+    if (!s) return;
+    const doneBefore = Object.values(s.districts).filter((x) => x?.done).length;
+    const r = endDay(s);
+    commit(r.state);
+    setReport(r.report);
+    setSelected(null);
+    setTarget(null);
+    if (Object.values(r.state.districts).filter((x) => x?.done).length > doneBefore) confetti({ count: 120 });
+    if (uid) {
+      const { data, error } = await supabase.rpc("submit_game_score", { p_score: Math.min(20000, r.state.eco) });
+      const row = (Array.isArray(data) ? data[0] : data) as { reward: number } | null;
+      if (!error && row && Number(row.reward) > 0) {
+        setReward(Number(row.reward));
+        refresh();
       }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [phase, loseLife]);
+    }
+  }
 
-  // O'yin paytida pastki menyu yashiriladi (qutilarni to'smasin)
-  useEffect(() => {
-    if (phase !== "play") return;
-    document.documentElement.dataset.game = "on";
-    return () => {
-      delete document.documentElement.dataset.game;
-    };
-  }, [phase]);
+  function submitAccuse(cause: string, picks: string[]) {
+    if (!s || !openCase) return;
+    const r = accuse(s, openCase, cause, picks);
+    if ("error" in r) return say(r.error, "bad");
+    commit(r.state);
+    setVerdict(r.verdict);
+    if (r.verdict.correct) confetti({ count: 140 });
+  }
 
-  // Boshqa oynaga o'tilsa — pauza
-  useEffect(() => {
-    const onHide = () => {
-      if (document.hidden && phase === "play") {
-        st.current.paused = true;
-        setPaused(true);
-      }
-    };
-    document.addEventListener("visibilitychange", onHide);
-    return () => document.removeEventListener("visibilitychange", onHide);
-  }, [phase]);
+  function openCaseFile(id: CaseId) {
+    setOpenCase(id);
+    setVerdict(null);
+    const c = CASES.find((x) => x.id === id)!;
+    if (s?.districts[c.district]) setDistrict(c.district);
+  }
 
-  const pick = useCallback(
-    (bin: BinKey) => {
-      const s = st.current;
-      if (phase !== "play" || s.paused || s.lives <= 0) return;
-      // eng pastdagi (eng eski) chiqindi
-      const target = itemsRef.current.reduce<Item | null>((acc, it) => {
-        const p = (s.time - it.born) / it.dur;
-        return !acc || p > (s.time - acc.born) / acc.dur ? it : acc;
-      }, null);
-      if (!target) return;
-      itemsRef.current = itemsRef.current.filter((i) => i !== target);
-      sync();
-      if (target.bin === bin) {
-        s.correct += 1;
-        s.combo += 1;
-        const mult = s.combo >= 10 ? 3 : s.combo >= 5 ? 2 : 1;
-        s.score += 10 * mult;
-        setScore(s.score);
-        setCombo(s.combo);
-        setFlash({ bin, good: true, n: Date.now() });
-        const before = worldOf(s.score - 10 * mult).index;
-        const after = worldOf(s.score);
-        if (after.index > before) {
-          say(`Dunyo yashnayapti: ${after.name}! ✨`, true);
-          confetti({ count: 40 });
-        } else if (s.combo === 5 || s.combo === 10) say(`Seriya ×${mult}! 🔥`, true);
-        else if (s.combo % 4 === 0) say(rnd(["Zo‘r!", "Barakalla!", "To‘g‘ri! 👏", "Ajoyib!"]), true);
-      } else {
-        setFlash({ bin, good: false, n: Date.now() });
-        const right = BINS.find((b) => b.key === target.bin)!;
-        loseLife(`${target.emoji} ${target.name} — “${right.label}” qutisiga!`);
-      }
-    },
-    [phase, say, loseLife]
-  );
+  function finishTutorial() {
+    setTutorial(0);
+    try {
+      localStorage.setItem(TUTORIAL_KEY, "1");
+    } catch {
+      /* e‘tiborsiz */
+    }
+  }
 
-  // Klaviatura: 1-4
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const b = BINS.find((x) => x.key1 === e.key);
-      if (b) {
-        e.preventDefault();
-        pick(b.key);
-      } else if (e.key === " " && phase !== "play") {
-        e.preventDefault();
-        start();
-      } else if ((e.key === "p" || e.key === "Escape") && phase === "play") {
-        st.current.paused = !st.current.paused;
-        setPaused(st.current.paused);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  async function resetGame() {
+    const g = newGame();
+    clearLocal(uid);
+    if (uid) await deleteServer(supabase, uid);
+    commit(g);
+    setDistrict("d1");
+    setOpenCase(null);
+    setResetOpen(false);
+    say("Yangi shahar boshlandi!", "info");
+  }
 
-  const world = worldOf(phase === "intro" ? best : score);
+  if (!s || !d || !stats || !en) {
+    return (
+      <div className="container-page pb-28 pt-8">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="mt-6 aspect-[9/7] max-w-3xl" />
+      </div>
+    );
+  }
+
+  const tile = selected !== null ? d.tiles[selected] : null;
+  const defD = DISTRICTS.find((x) => x.id === district)!;
+  const availableCases = CASES.filter((c) => caseStatus(s, c.id).state === "available").length;
+  const questsLeft = s.quests.filter((q) => !q.done).length;
 
   return (
-    <>
-      <div className="container-page pt-6 sm:pt-8">
-        <Link href="/timo" className="mb-3 inline-flex text-sm font-bold text-muted hover:text-ink">← Timo bog‘i</Link>
-        <p className="eyebrow">
-          <span className="h-px w-6 bg-forest-500" />
-          Timo dunyosi
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold sm:text-4xl">
-          Timoning olamini <span className="text-gradient-anim italic">tozalang</span> 🎮
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted sm:text-base">
-          Osmondan chiqindi tushyapti! Har birini to‘g‘ri qutiga tashlang — ochko oshgani sari Timoning dunyosi tozarib, yashnab boradi.
-        </p>
+    <div className="container-page pb-28 pt-6 sm:pt-8">
+      {/* Sarlavha */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <Link href="/timo" className="text-sm font-semibold text-muted hover:text-ink">← Timo bog‘i</Link>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Timo: Eko-shahar</h1>
+          <p className="mt-1 max-w-xl text-sm text-muted">Tergov qilib sabablarni toping, tangalarga shaharni qayta quring. Har bir bino qo‘shnilariga ta’sir qiladi.</p>
+        </div>
+        <button type="button" onClick={() => setTutorial(1)} className="btn btn-ghost btn-sm">❔ Qanday o‘ynaladi</button>
       </div>
 
-      <div className="container-page pb-28 pt-5">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          {/* O'yin */}
-          <section ref={gameRef} className="card min-w-0 overflow-hidden p-3 sm:p-4">
-            {/* Panel */}
-            <div className="mb-3 flex items-center justify-between gap-3 px-1">
-              <div className="flex items-center gap-1 text-xl" aria-label={`${lives} jon`}>
-                {Array.from({ length: LIVES }).map((_, i) => (
-                  <span key={i} className={i < lives ? "" : "opacity-20 grayscale"}>💚</span>
-                ))}
-              </div>
-              <div className="text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-muted">{world.name}</p>
-                <p className="font-display text-2xl font-semibold leading-none text-accent">{score}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {combo >= 3 && <span className="chip bg-sand-200 text-sand-400">🔥 {combo}</span>}
-                {phase === "play" && (
-                  <button
-                    onClick={() => {
-                      st.current.paused = !st.current.paused;
-                      setPaused(st.current.paused);
-                    }}
-                    className="grid h-9 w-9 place-items-center rounded-xl border border-line"
-                    aria-label={paused ? "Davom etish" : "Pauza"}
-                  >
-                    {paused ? "▶" : "⏸"}
-                  </button>
-                )}
-              </div>
-            </div>
+      {/* HUD */}
+      <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <Stat label="Eko-tanga" value={`🪙 ${formatNumber(s.coins)}`} />
+        <Stat label="Kun" value={`${s.day}`} />
+        <Stat label="Eko-ball" value={formatNumber(s.eco)} tone="good" />
+        <Stat label="Energiya" value={`${en.clean}/${en.use}`} tone={en.deficit > 0 ? "bad" : en.grid > 0 ? undefined : "good"} hint={`Toza: ${en.clean}, iste‘mol: ${en.use}, ko‘mir tarmog‘i: ${en.grid}`} />
+        <Stat label="Tergov kuchi" value={`🔎 ${s.focus}/${maxFocus(s)}`} />
+        <Stat label="Yulduzlar" value={`★ ${totalStars(s)}/24`} />
+      </div>
 
-            {/* Dunyo — o'yin maydoni */}
-            <div
-              ref={arenaRef}
-              className="relative h-[min(50vh,420px)] select-none overflow-hidden rounded-2xl transition-[background] duration-1000"
-              style={{ background: `linear-gradient(180deg, ${world.sky[0]}, ${world.sky[1]})` }}
+      {/* Mavzelar */}
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+        {DISTRICTS.map((x) => {
+          const open = !!s.districts[x.id];
+          const done = s.districts[x.id]?.done;
+          return (
+            <button
+              key={x.id}
+              type="button"
+              disabled={!open}
+              onClick={() => {
+                setDistrict(x.id);
+                setSelected(null);
+                setTarget(null);
+              }}
+              className={`flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold ring-1 transition ${
+                district === x.id ? "bg-[#12302a] text-white ring-[#12302a]" : open ? "bg-white ring-line hover:ring-ink/30" : "bg-cream text-muted ring-line"
+              }`}
             >
-              {/* bulut / tutun */}
-              <span className="pointer-events-none absolute left-[8%] top-[10%] text-4xl opacity-60">{world.index < 2 ? "💨" : "☁️"}</span>
-              <span className="pointer-events-none absolute right-[12%] top-[18%] text-3xl opacity-50">{world.index < 2 ? "💨" : world.index > 3 ? "☀️" : "☁️"}</span>
-              {/* yer */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[22%] transition-colors duration-1000" style={{ background: world.ground }}>
-                <div className="flex h-full items-start justify-around px-[16%] pt-1 text-3xl sm:text-4xl">
-                  {world.deco.map((d, i) => (
-                    <span key={`${world.index}-${i}`} className="-mt-7 inline-block origin-bottom animate-[rise_.6s_ease-out_both]" style={{ animationDelay: `${i * 90}ms` }}>
-                      {d}
-                    </span>
-                  ))}
-                </div>
-              </div>
+              <span>{open ? x.icon : "🔒"}</span>
+              {x.name}
+              {done && <span title="Gullab-yashnadi">🌸</span>}
+            </button>
+          );
+        })}
+      </div>
 
-              {/* Timo */}
-              <div className="pointer-events-none absolute bottom-[8%] left-2 z-10 w-[76px] sm:w-[96px]">
-                {bubble && (
-                  <div className={`absolute bottom-full left-2 mb-2 w-max max-w-[220px] rounded-2xl px-3 py-2 text-xs font-extrabold shadow-lg ${bubble.good ? "bg-white text-forest-950" : "bg-coral-500 text-white"}`}>
-                    {bubble.text}
-                  </div>
-                )}
-                <Image src={timoImg} alt="Timo" className="h-auto w-full drop-shadow-xl" />
-              </div>
+      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        {/* ═══ Xarita ustuni ═══ */}
+        <div className="min-w-0">
+          <div className="mb-3 flex items-center gap-3 rounded-2xl bg-white p-2.5 pr-4 ring-1 ring-line">
+            <Image src={timoImg} alt="" width={44} height={44} className="h-11 w-11 shrink-0 object-contain" />
+            <p className="text-sm leading-snug">
+              <b>Timo:</b> {timoTip(s, district)}
+            </p>
+          </div>
 
-              {/* Tushayotgan chiqindilar */}
-              {items.map((it) => (
-                <div
-                  key={it.id}
-                  ref={(el) => {
-                    if (el) els.current.set(it.id, el);
-                    else els.current.delete(it.id);
-                  }}
-                  className="pointer-events-none absolute top-0 grid place-items-center rounded-2xl bg-white/90 text-3xl shadow-lg will-change-transform"
-                  style={{ left: `${it.x}%`, width: ITEM, height: ITEM, transform: "translate3d(-50%, 0, 0)" }}
-                  title={it.name}
-                >
-                  {it.emoji}
-                </div>
-              ))}
-
-              {/* Ekranlar */}
-              {phase !== "play" && (
-                <div className="absolute inset-0 z-20 grid place-items-center bg-black/45 p-5 text-center text-white backdrop-blur-[2px]">
-                  {phase === "intro" ? (
-                    <div className="max-w-sm">
-                      <p className="text-5xl">🌍</p>
-                      <h2 className="mt-3 text-3xl font-semibold">Timo dunyosi</h2>
-                      <p className="mt-2 text-sm text-white/80">
-                        Tushayotgan chiqindini to‘g‘ri qutiga yuboring: pastdagi tugmani bosing (kompyuterda 1–4 tugmalari). Xato yoki yerga tushsa — bitta jon ketadi.
-                      </p>
-                      <button onClick={start} className="btn btn-lime mt-5 px-8 text-base">▶ O‘ynash</button>
-                    </div>
-                  ) : (
-                    <div className="max-w-sm">
-                      <p className="text-xs font-black uppercase tracking-[0.2em] text-white/70">O‘yin tugadi</p>
-                      <p className="mt-1 font-display text-6xl font-semibold">{score}</p>
-                      <p className="text-sm text-white/80">Dunyo: {worldOf(score).name} · Rekord: {Math.max(best, result?.best ?? 0)}</p>
-                      {user ? (
-                        result && (
-                          <p className={`mt-3 rounded-xl px-3 py-2 text-sm font-bold ${result.reward ? "bg-glow text-forest-950" : "bg-white/10"}`}>
-                            {result.reward
-                              ? `🎁 Bugungi mukofot: +${result.reward} eco ball!`
-                              : result.rewardedToday
-                              ? "Bugungi mukofotni oldingiz — ertaga yana keling!"
-                              : "100 ochkodan oshsangiz, kuniga bir marta eco ball beriladi."}
-                          </p>
-                        )
-                      ) : (
-                        <p className="mt-3 rounded-xl bg-white/10 px-3 py-2 text-sm">Eco ball olish uchun akkauntingizga kiring.</p>
-                      )}
-                      <p className="mt-4 rounded-xl bg-white/10 p-3 text-left text-xs leading-5 text-white/85">💡 <b>Bilasizmi?</b> {fact}</p>
-                      <button onClick={start} className="btn btn-lime mt-5 px-8 text-base">↻ Yana o‘ynash</button>
-                    </div>
-                  )}
-                </div>
-              )}
-              {phase === "play" && paused && (
+          {/* Telefon: binolar lentasi xarita ustida */}
+          {tab === "build" && (
+            <div className="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1 lg:hidden">
+              {BUILD_ORDER.filter((k) => buildingUnlocked(s, k)).map((k) => (
                 <button
+                  key={k}
+                  type="button"
                   onClick={() => {
-                    st.current.paused = false;
-                    setPaused(false);
+                    setPick(pick === k ? null : k);
+                    setTarget(null);
+                    setSelected(null);
                   }}
-                  className="absolute inset-0 z-20 grid place-items-center bg-black/50 text-white"
+                  className={`flex shrink-0 items-center gap-1.5 rounded-xl py-1 pl-1 pr-2.5 text-xs font-semibold ring-1 ${pick === k ? "bg-[#e3f1e8] ring-[#1f7a45]" : "bg-white ring-line"}`}
                 >
-                  <span className="text-center">
-                    <span className="block text-5xl">⏸</span>
-                    <span className="mt-2 block font-extrabold">Pauza — davom etish uchun bosing</span>
+                  <svg viewBox="0 -22 100 122" className="h-9 w-9 overflow-visible" aria-hidden>
+                    <BuildingArt b={k} />
+                  </svg>
+                  <span className="text-left leading-tight">
+                    {BUILDINGS[k].name}
+                    <span className={`block ${s.coins < BUILDINGS[k].cost ? "text-coral-500" : "text-muted"}`}>🪙 {BUILDINGS[k].cost}</span>
                   </span>
                 </button>
-              )}
+              ))}
             </div>
+          )}
+          <CityMap d={d} isFixed={isFixed} mode={mode} selected={selected} onTap={tap} />
 
-            {/* Qutilar */}
-            <div className="mt-3 grid grid-cols-4 gap-2">
-              {BINS.map((b) => {
-                const f = flash?.bin === b.key ? flash : null;
-                return (
-                  <button
-                    key={`${b.key}-${f?.n ?? 0}`}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      pick(b.key);
-                    }}
-                    disabled={phase !== "play"}
-                    className={`relative flex touch-manipulation flex-col items-center gap-1 rounded-2xl px-1 py-3 text-white shadow-lg transition active:scale-95 disabled:opacity-60 ${
-                      f ? (f.good ? "ring-4 ring-leaf-300" : "ring-4 ring-coral-500") : ""
-                    }`}
-                    style={{ background: `linear-gradient(180deg, ${b.color}, color-mix(in srgb, ${b.color} 65%, black))` }}
-                    aria-label={`${b.label} qutisi`}
-                  >
-                    <span className="text-2xl sm:text-3xl">{b.icon}</span>
-                    <span className="text-[11px] font-extrabold leading-tight sm:text-xs">{b.label}</span>
-                    <span className="absolute right-1.5 top-1 hidden text-[10px] font-black opacity-60 sm:block">{b.key1}</span>
-                  </button>
-                );
-              })}
+          {/* Ko‘rsatkichlar */}
+          <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-3 rounded-2xl bg-white p-4 ring-1 ring-line sm:grid-cols-4">
+            <Meter label="Havo" value={stats.air} goal={GOAL.air} icon="🌬️" />
+            {stats.water !== null ? <Meter label="Suv" value={stats.water} goal={GOAL.water} icon="💧" /> : <Meter label="Baxt" value={stats.happy} goal={GOAL.happy} icon="😊" />}
+            {stats.water !== null && <Meter label="Baxt" value={stats.happy} goal={GOAL.happy} icon="😊" />}
+            <div className="text-xs">
+              <p className="font-semibold">👥 Aholi: {stats.pop}</p>
+              <p className="mt-1 text-muted">
+                🗑️ Chiqindi: {stats.waste}/10{" "}
+                {stats.waste >= 6 && <span className="font-semibold text-coral-500">— uyum yaqin!</span>}
+              </p>
             </div>
-          </section>
+            {stats.water === null && (
+              <div className="text-xs text-muted">
+                <p>
+                  {defD.icon} {d.done ? <b className="text-accent">Gullab-yashnadi</b> : `Maqsad: havo ${GOAL.air}%, baxt ${GOAL.happy}%`}
+                </p>
+              </div>
+            )}
+          </div>
 
-          {/* Yon panel */}
-          <aside className="space-y-4">
-            <div className="card p-5">
-              <h2 className="text-lg font-semibold">🌍 Dunyo bosqichlari</h2>
-              <div className="mt-3 space-y-1.5">
-                {WORLD.map((w, i) => (
-                  <div key={w.name} className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm ${i <= world.index ? "bg-leaf-100 text-accent" : "bg-white/[0.03] text-muted"}`}>
-                    <span className="font-bold">{w.deco[0]} {w.name}</span>
-                    <span className="text-xs font-black">{w.min}+</span>
+          {/* Harakat paneli */}
+          <div className="mt-3">
+            {mode.kind === "build" && pick ? (
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#12302a] p-3 pl-4 text-white">
+                <span className="min-w-0 flex-1 text-sm">
+                  <b>{BUILDINGS[pick].name}</b> · 🪙 {BUILDINGS[pick].cost}
+                  <span className="block text-xs text-white/70">{target === null ? "Oq chiziqli katakni tanlang — qo‘shnilarga ta’siri ko‘rinadi" : `Ball: +${mode.total}. Yana bir bosing yoki «Qurish».`}</span>
+                </span>
+                <button type="button" onClick={() => (setPick(null), setTarget(null))} className="btn btn-sm bg-white/10 text-white hover:bg-white/20">Bekor</button>
+                <button type="button" disabled={target === null || s.coins < BUILDINGS[pick].cost} onClick={confirmBuild} aria-label="Qurilishni tasdiqlash" className="btn btn-sm bg-white text-[#12302a] hover:bg-white/90">
+                  Qurish
+                </button>
+              </div>
+            ) : tile && selected !== null ? (
+              <div className="rounded-2xl bg-white p-4 ring-1 ring-line">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      {tile.b ? BUILDINGS[tile.b].name : TERRAIN_NAME[tile.t]}
+                      {tile.b && lvOf(tile) > 1 && <span className="ml-1.5 text-[#d99a1e]">{"★".repeat(lvOf(tile) - 1)}</span>}
+                    </p>
+                    <p className="text-xs text-muted">
+                      Ifloslanish: {Math.round(tile.p)}% · katak {colOf(selected) + 1}:{rowOf(selected) + 1}
+                    </p>
+                    {tile.b && <p className="mt-1 text-sm text-ink/80">{BUILDINGS[tile.b].text}</p>}
+                    {!tile.b && SOURCES[tile.t] && !isFixed(tile.t) && tile.t !== "trash" && <p className="mt-1 text-sm text-coral-500">Ifloslanish manbai. Sababini tergov qilib toping.</p>}
                   </div>
-                ))}
+                  <button type="button" onClick={() => setSelected(null)} className="text-muted hover:text-ink" aria-label="Yopish">✕</button>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {tile.t === "trash" && (
+                    <button type="button" onClick={() => act("clean")} className="btn btn-primary btn-sm">🧹 Tozalash · 🪙 {CLEAN_COST}</button>
+                  )}
+                  {tile.b && canUpgrade(tile) && (
+                    <button type="button" onClick={() => act("upgrade")} className="btn btn-primary btn-sm">⬆️ Yaxshilash · 🪙 {upgradeCost(tile.b, lvOf(tile))}</button>
+                  )}
+                  {tile.t === "factory" && tile.b !== "factory2" && (
+                    <button type="button" onClick={() => act("modernize")} disabled={!solved(s, "c5")} className="btn btn-primary btn-sm">
+                      🏭 Modernizatsiya · 🪙 {MODERNIZE_COST}
+                    </button>
+                  )}
+                  {tile.b && tile.b !== "factory2" && (
+                    <button type="button" onClick={() => act("demolish")} className="btn btn-ghost btn-sm">Buzish</button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <button type="button" onClick={nextDay} className="ec-nextday btn w-full py-3.5 text-base">
+                🌙 Kunni yakunlash <span className="font-normal opacity-80">· {s.day}-kun</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* ═══ Yon panel ═══ */}
+        <aside className="min-w-0">
+          <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line">
+            {(
+              [
+                ["build", "Qurish", null],
+                ["case", "Tergov", availableCases],
+                ["quests", "Vazifa", questsLeft],
+                ["news", "Gazeta", null],
+              ] as [Tab, string, number | null][]
+            ).map(([k, label, n]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => {
+                  setTab(k);
+                  setPick(null);
+                  setTarget(null);
+                  setSelected(null);
+                }}
+                className={`relative rounded-xl py-2 text-sm font-semibold transition ${tab === k ? "bg-[#12302a] text-white" : "text-ink/70 hover:bg-ink/[0.04]"}`}
+              >
+                {label}
+                {!!n && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#c84026] px-1 text-[10px] text-white">{n}</span>}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-3 rounded-2xl bg-white p-4 ring-1 ring-line">
+            {tab === "build" && (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3">
+                {BUILD_ORDER.map((k) => {
+                  const b = BUILDINGS[k];
+                  const open = buildingUnlocked(s, k);
+                  const afford = s.coins >= b.cost;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      disabled={!open}
+                      onClick={() => {
+                        setPick(pick === k ? null : k);
+                        setTarget(null);
+                        setSelected(null);
+                      }}
+                      title={open ? b.text : `«${CASES.find((c) => c.id === b.unlock)?.title}» tergovi yechilganda ochiladi`}
+                      className={`relative flex flex-col items-center rounded-xl p-2 pb-2.5 text-center ring-1 transition ${
+                        pick === k ? "bg-[#e3f1e8] ring-[#1f7a45]" : "bg-cream ring-line hover:ring-ink/30"
+                      } ${!open ? "opacity-45" : ""}`}
+                    >
+                      <svg viewBox="0 -22 100 122" className="h-14 w-14 overflow-visible" aria-hidden>
+                        <BuildingArt b={k} />
+                      </svg>
+                      <span className="mt-0.5 text-[11px] font-semibold leading-tight">{open ? b.name : "🔒 " + b.name}</span>
+                      <span className={`text-[11px] font-semibold ${open && !afford ? "text-coral-500" : "text-muted"}`}>🪙 {b.cost}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {tab === "build" && pick && <p className="mt-3 text-xs leading-relaxed text-muted">{BUILDINGS[pick].text}</p>}
+            {tab === "build" && !pick && <p className="mt-3 text-xs leading-relaxed text-muted">Binoni tanlang, keyin xaritada joyini tanlang. Qo‘shni kataklardagi raqamlar — ball qanday hosil bo‘lishi. Katakni bossangiz — tozalash, yaxshilash yoki buzish.</p>}
+
+            {tab === "case" &&
+              (openCase ? (
+                <CaseFile s={s} id={openCase} onBack={() => setOpenCase(null)} onAccuse={() => (setVerdict(null), setDeduce(true))} />
+              ) : (
+                <CaseList s={s} onOpen={openCaseFile} />
+              ))}
+
+            {tab === "quests" && (
+              <div>
+                <p className="text-sm font-semibold">Timoning bugungi topshiriqlari</p>
+                <p className="text-xs text-muted">Har kuni yangilanadi. Bajarilsa — tanga va eko-ball.</p>
+                <ul className="mt-3 space-y-2">
+                  {s.quests.map((q, k) => (
+                    <li key={k} className={`rounded-xl p-3 ring-1 ${q.done ? "bg-leaf-100 ring-[#1f7a45]/20" : "bg-cream ring-line"}`}>
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className={q.done ? "font-semibold text-accent" : "font-semibold"}>{q.done ? "✓ " : ""}{questText(q)}</span>
+                        <span className="shrink-0 text-xs font-semibold text-muted">🪙 {q.reward}</span>
+                      </div>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/[0.07]">
+                        <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(q.progress / q.goal) * 100}%` }} />
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted">{q.progress}/{q.goal}</p>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-5 rounded-xl bg-cream p-3 text-xs leading-relaxed text-muted ring-1 ring-line">
+                  <b className="text-ink">Mavze maqsadi:</b> havo ≥ {GOAL.air}%, suv ≥ {GOAL.water}% (bo‘lsa), aholi baxti ≥ {GOAL.happy}%. Erishsangiz — +300 tanga va 🌸.
+                </div>
+              </div>
+            )}
+
+            {tab === "news" && (
+              <div>
+                <p className="text-sm font-semibold">📰 Eko-gazeta</p>
+                <ul className="mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
+                  {s.news.map((n, k) => (
+                    <li key={k} className="flex gap-2.5 rounded-xl bg-cream p-2.5 text-sm ring-1 ring-line">
+                      <span className="text-lg leading-none">{n.icon}</span>
+                      <span className="min-w-0">
+                        <span className={n.tone === "bad" ? "text-coral-500" : n.tone === "good" ? "text-ink" : "text-ink/80"}>{n.text}</span>
+                        <span className="block text-[11px] text-muted">{n.day}-kun</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {uid ? (
+                  top.length > 0 && (
+                    <>
+                      <p className="mt-5 text-sm font-semibold">🏆 Maktab bo‘yicha eng yaxshi shaharlar</p>
+                      <ol className="mt-2 space-y-1.5">
+                        {top.map((r, k) => (
+                          <li key={r.student_id} className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm ${r.student_id === uid ? "bg-[#e3f1e8]" : ""}`}>
+                            <span className="w-5 text-center font-semibold text-muted">{k + 1}</span>
+                            <span className="grid h-7 w-7 place-items-center rounded-full bg-[#12302a] text-[10px] font-bold text-white">{initials(r.full_name)}</span>
+                            <span className="min-w-0 flex-1 truncate">{r.full_name}</span>
+                            <span className="font-semibold">{formatNumber(r.best)}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </>
+                  )
+                ) : (
+                  <p className="mt-4 rounded-xl bg-cream p-3 text-xs text-muted ring-1 ring-line">
+                    <Link href="/login" className="font-semibold text-accent underline">Kiring</Link> — shahringiz serverda saqlanadi, profilingizga kuniga 10 tagacha ball tushadi.
+                  </p>
+                )}
+                {uid && !serverReady && <p className="mt-3 text-xs text-coral-500">Server saqlash hali sozlanmagan — o‘yin shu qurilmada saqlanmoqda.</p>}
+                <button type="button" onClick={() => setResetOpen(true)} className="mt-5 text-xs font-semibold text-muted underline hover:text-coral-500">Shaharni boshidan boshlash</button>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Bildirishnoma */}
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 top-20 z-[90] flex justify-center px-4">
+          <div className={`ec-toast rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-xl ${toast.tone === "bad" ? "bg-[#c84026]" : toast.tone === "good" ? "bg-[#1f7a45]" : "bg-[#12302a]"}`}>{toast.text}</div>
+        </div>
+      )}
+
+      {/* Dalil */}
+      <Modal open={!!clue} onClose={() => setClue(null)} title="Yangi dalil">
+        {clue && (
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+              {clue.kind} · {clue.name}
+            </p>
+            <p className="mt-2 text-lg leading-relaxed">{clue.text}</p>
+            <p className="mt-4 text-xs text-muted">Hamma dalil ham haqiqiy sababga ishora qilmaydi. O‘ylab ko‘ring!</p>
+            <button type="button" onClick={() => setClue(null)} className="btn btn-primary mt-5 w-full">Daftarga yozildi</button>
+          </div>
+        )}
+      </Modal>
+
+      {/* Xulosa */}
+      <Modal open={deduce && !!openCase} onClose={() => setDeduce(false)} title={openCase ? CASES.find((c) => c.id === openCase)!.title : ""} size="lg">
+        {openCase && <Deduction key={`${openCase}-${s.cases[openCase]?.tries ?? 0}`} id={openCase} verdict={verdict} onSubmit={submitAccuse} onCancel={() => setDeduce(false)} />}
+      </Modal>
+
+      {/* Kun hisoboti */}
+      <Modal open={!!report} onClose={() => (setReport(null), setReward(null))} title={`${s.day - 1}-kun yakuni`}>
+        {report && (
+          <div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-cream p-3 ring-1 ring-line">
+                <p className="font-display text-xl font-semibold text-accent">+{report.income}</p>
+                <p className="text-[11px] text-muted">tanga</p>
+              </div>
+              <div className="rounded-xl bg-cream p-3 ring-1 ring-line">
+                <p className="font-display text-xl font-semibold">{report.recycled}</p>
+                <p className="text-[11px] text-muted">qayta ishlandi</p>
+              </div>
+              <div className="rounded-xl bg-cream p-3 ring-1 ring-line">
+                <p className={`font-display text-xl font-semibold ${report.energy.deficit ? "text-coral-500" : ""}`}>{report.energy.clean}/{report.energy.use}</p>
+                <p className="text-[11px] text-muted">toza energiya</p>
               </div>
             </div>
-
-            <div className="card p-5">
-              <h2 className="text-lg font-semibold">🏆 Eng yaxshi o‘yinchilar</h2>
-              {!user ? (
-                <p className="mt-2 text-sm text-muted">Reytingni ko‘rish uchun kiring.</p>
-              ) : top.length === 0 ? (
-                <p className="mt-2 text-sm text-muted">Hali hech kim o‘ynamagan — birinchi bo‘ling!</p>
-              ) : (
-                <div className="mt-3 space-y-1.5">
-                  {top.map((t, i) => (
-                    <div key={t.student_id} className={`flex items-center gap-2.5 rounded-xl p-2 ${t.student_id === user.id ? "bg-leaf-100 ring-1 ring-forest-500/40" : "bg-white/[0.03]"}`}>
-                      <span className="w-5 text-center text-sm font-black">{["🥇", "🥈", "🥉"][i] ?? i + 1}</span>
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sky-100 text-[11px] font-black text-sky-500">{initials(t.full_name)}</span>
-                      <span className="min-w-0 flex-1 truncate text-sm font-bold">
-                        {t.full_name || "O‘yinchi"}
-                        {t.class_name && <span className="font-normal text-muted"> · {t.class_name}</span>}
-                      </span>
-                      <span className="text-sm font-extrabold text-accent">{t.best}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="card p-5 text-sm leading-6 text-muted">
-              <p className="font-bold text-ink">Qoidalar</p>
-              <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
-                <li>To‘g‘ri saralash: +10 ochko</li>
-                <li>Ketma-ket 5 ta: ×2, 10 ta: ×3</li>
-                <li>Kuniga 1 marta: har 100 ochkoga +1 eco ball (ko‘pi bilan 10)</li>
+            {report.energy.grid > 0 && <p className="mt-3 text-xs text-muted">Ko‘mir tarmog‘idan {report.energy.grid} birlik olindi — bu havoni biroz ifloslaydi.</p>}
+            {report.events.length > 0 && (
+              <ul className="mt-4 space-y-2">
+                {report.events.map((n, k) => (
+                  <li key={k} className="flex gap-2.5 rounded-xl bg-cream p-2.5 text-sm ring-1 ring-line">
+                    <span className="text-lg leading-none">{n.icon}</span>
+                    <span className={n.tone === "bad" ? "text-coral-500" : ""}>{n.text}</span>
+                  </li>
+                ))}
               </ul>
+            )}
+            {reward !== null && <p className="mt-4 rounded-xl bg-[#e3f1e8] p-3 text-sm font-semibold text-[#17603a]">🎉 Profilingizga +{reward} eco ball qo‘shildi!</p>}
+            <p className="mt-4 text-xs text-muted">Yangi kun: tergov kuchi tiklandi, Timo yangi topshiriqlar berdi.</p>
+            <button type="button" onClick={() => (setReport(null), setReward(null))} className="btn btn-primary mt-4 w-full">☀️ Yangi kun</button>
+          </div>
+        )}
+      </Modal>
+
+      {/* Qo‘llanma */}
+      <Modal open={tutorial > 0} onClose={finishTutorial} title="Timo: Eko-shahar">
+        {tutorial > 0 && (
+          <div>
+            {[
+              { icon: "🏙️", t: "Shahringiz tashlandiq", x: "Chang, chiqindi va tutun. Vazifangiz — uni gullab-yashnagan eko-shaharga aylantirish. 4 ta mavze bor, har biri o‘z muammosi bilan." },
+              { icon: "🧩", t: "Joy tanlash — eng muhimi", x: "Har bir bino qo‘shnilariga ta’sir qiladi: bog‘ uylar yonida ko‘p ball beradi, quyosh paneli daraxt soyasida yomon ishlaydi, zavod uy yonida aholini norozi qiladi. Oldindan ko‘rib, keyin quring." },
+              { icon: "🔎", t: "Eko-detektiv", x: "Tergov bo‘limida ifloslanish sabablarini toping: xaritadagi 🔍 belgilarini bosib dalil to‘plang (kuniga 3 ta), chalg‘ituvchi izlarga aldanmang, keyin sabab va 2 ta yechimni tanlang. To‘g‘ri xulosa — tangalar, yangi binolar va yangi hududlar." },
+              { icon: "🌙", t: "Kunni yakunlang", x: "Kun oxirida shahar «yashaydi»: uylar daromad beradi, chiqindi yig‘iladi, ifloslanish tarqaladi, tasodifiy hodisalar bo‘ladi. Energiya va chiqindini nazorat qiling!" },
+            ].map((step, k) =>
+              tutorial === k + 1 ? (
+                <div key={k} className="text-center">
+                  <p className="text-5xl">{step.icon}</p>
+                  <p className="mt-3 font-display text-xl font-semibold">{step.t}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-ink/80">{step.x}</p>
+                </div>
+              ) : null
+            )}
+            <div className="mt-5 flex items-center justify-between">
+              <span className="text-xs text-muted">{tutorial}/4</span>
+              <div className="flex gap-2">
+                {tutorial > 1 && <button type="button" onClick={() => setTutorial(tutorial - 1)} className="btn btn-ghost btn-sm">Orqaga</button>}
+                {tutorial < 4 ? (
+                  <button type="button" onClick={() => setTutorial(tutorial + 1)} className="btn btn-primary btn-sm">Keyingi</button>
+                ) : (
+                  <button type="button" onClick={finishTutorial} className="btn btn-primary btn-sm">Boshladik!</button>
+                )}
+              </div>
             </div>
-          </aside>
-        </div>
-      </div>
-    </>
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={resetOpen}
+        tone="danger"
+        title="Shaharni boshidan boshlaysizmi?"
+        text="Barcha binolar, tergovlar va tangalar o‘chadi. Profilingizdagi ballar saqlanib qoladi."
+        confirmLabel="Ha, boshidan"
+        onConfirm={resetGame}
+        onCancel={() => setResetOpen(false)}
+      />
+    </div>
   );
 }

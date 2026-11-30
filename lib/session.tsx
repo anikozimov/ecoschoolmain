@@ -14,6 +14,7 @@ export type Profile = {
   role: string | null;
   username?: string | null;
   is_owner?: boolean | null;
+  avatar_url?: string | null;
 };
 
 export type SessionState = {
@@ -51,15 +52,14 @@ function useSessionLoader(): SessionState {
 
       if (currentUser) {
         const base = "full_name, class_name, school_code, school_id, points, role";
-        const first = await supabase
-          .from("profiles")
-          .select(`${base}, username, is_owner`)
-          .eq("id", currentUser.id)
-          .maybeSingle();
-        let profileData = first.data;
-        if (first.error) {
-          // Yangi migratsiya hali ishga tushirilmagan bo'lsa — eski ustunlar bilan
-          ({ data: profileData } = await supabase.from("profiles").select(base).eq("id", currentUser.id).maybeSingle());
+        // Yangi ustunlar (migratsiya ishga tushirilmagan bo'lsa — bosqichma-bosqich eskiroq ustunlar)
+        let profileData: unknown = null;
+        for (const cols of [`${base}, username, is_owner, avatar_url`, `${base}, username, is_owner`, base]) {
+          const r = await supabase.from("profiles").select(cols).eq("id", currentUser.id).maybeSingle();
+          if (!r.error) {
+            profileData = r.data;
+            break;
+          }
         }
         setProfile((profileData as Profile) ?? null);
       } else {

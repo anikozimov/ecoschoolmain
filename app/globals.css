@@ -751,3 +751,60 @@ html[data-game="on"] nav.fixed { display: none !important; }
 .buddy-panel { background: #fff; border-color: var(--color-line); box-shadow: 0 24px 60px -18px rgb(18 48 42 / 0.35); color: var(--color-ink); }
 .buddy-btn { background: #fff; border: 1px solid var(--color-line); box-shadow: 0 10px 28px -10px rgb(18 48 42 / 0.4); }
 .buddy-btn:hover { transform: translateY(-2px); }
+
+/* ═════════ TIMO: EKO-SHAHAR ═════════ */
+.ec-board {
+  background: linear-gradient(180deg, #dfe9e3, #cfdcd4);
+  box-shadow: inset 0 2px 6px rgb(18 48 42 / 0.12), 0 1px 0 #fff;
+}
+.ec-tile { border-radius: 10px; transition: transform 0.15s ease, filter 0.2s ease; -webkit-tap-highlight-color: transparent; }
+.ec-tile:hover { transform: translateY(-2px); z-index: 2; }
+.ec-tile:active { transform: translateY(0) scale(0.97); }
+.ec-tile svg { filter: drop-shadow(0 2px 2px rgb(18 48 42 / 0.12)); }
+.ec-dim { filter: saturate(0.5) brightness(0.92); }
+.ec-dim:hover { transform: none; }
+.ec-chip {
+  position: absolute; left: 50%; top: 4%; translate: -50% 0; z-index: 3;
+  border-radius: 999px; padding: 1px 6px; font-size: 11px; font-weight: 700; color: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); animation: ec-pop 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.ec-spot {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 3;
+  display: grid; place-items: center; width: 62%; aspect-ratio: 1; border-radius: 999px;
+  background: #12302a; color: #fff; font-size: clamp(12px, 2.4vw, 18px);
+  box-shadow: 0 0 0 3px #fff, 0 6px 16px rgb(0 0 0 / 0.35);
+  animation: ec-ping 1.6s ease-in-out infinite;
+}
+.ec-spot-found { background: #1f7a45; animation: none; opacity: 0.85; }
+.ec-lv {
+  position: absolute; right: 3px; top: 2px; z-index: 3; font-size: 10px; line-height: 1; color: #d99a1e;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+}
+.ec-ghost { animation: ec-ghost 1s ease-in-out infinite alternate; }
+.ec-nextday { background: linear-gradient(120deg, #12302a, #1d4a40); color: #fff; box-shadow: 0 10px 24px -12px rgb(18 48 42 / 0.7); }
+.ec-nextday:hover { background: linear-gradient(120deg, #16382f, #235548); }
+.ec-toast { animation: ec-toast 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.ec-clue { animation: ec-pop 0.35s ease both; }
+@keyframes ec-pop { from { opacity: 0; scale: 0.6; } to { opacity: 1; scale: 1; } }
+@keyframes ec-ping { 0%, 100% { scale: 1; } 50% { scale: 1.12; } }
+@keyframes ec-ghost { from { opacity: 0.55; } to { opacity: 0.9; } }
+@keyframes ec-toast { from { opacity: 0; translate: 0 -10px; } to { opacity: 1; translate: 0 0; } }
+
+.ec-board svg :is(.ec-sway, .ec-spin, .ec-spin-slow, .ec-smoke, .ec-bee, .ec-fly, .ec-glint, .ec-dust, .ec-smog) { transform-box: fill-box; }
+.ec-sway { transform-origin: 50% 100%; animation: g-sway 5s ease-in-out infinite; }
+.ec-spin { transform-origin: center; animation: g-spin 4s linear infinite; }
+.ec-spin-slow { transform-origin: center; animation: g-spin 9s linear infinite; }
+.ec-smoke { animation: ec-smoke 3.5s ease-in-out infinite; }
+@keyframes ec-smoke { 0%, 100% { translate: 0 0; opacity: 0.9; } 50% { translate: 3px -6px; opacity: 0.55; } }
+.ec-smog { animation: ec-smoke 6s ease-in-out infinite; }
+.ec-wave { animation: ec-wave 3s ease-in-out infinite; }
+@keyframes ec-wave { 0%, 100% { translate: 0 0; } 50% { translate: 4px 0; } }
+.ec-fly { animation: ec-fly 0.9s ease-in-out infinite alternate; }
+@keyframes ec-fly { from { translate: -3px 0; } to { translate: 3px -3px; } }
+.ec-bee { animation: ec-bee 3s ease-in-out infinite; }
+@keyframes ec-bee { 0%, 100% { translate: -12px 4px; } 50% { translate: 14px -6px; } }
+.ec-glint { transform-origin: center; animation: g-pulse 2.4s ease-in-out infinite; }
+.ec-dust { animation: ec-smoke 2.5s ease-in-out infinite; }
+
+:is([data-perf="lite"], [data-perf="off"]) :is(.ec-sway, .ec-spin, .ec-spin-slow, .ec-smoke, .ec-smog, .ec-wave, .ec-fly, .ec-bee, .ec-glint, .ec-dust, .ec-spot, .ec-ghost) { animation: none !important; }
+:is([data-perf="lite"], [data-perf="off"]) .ec-tile svg { filter: none; }

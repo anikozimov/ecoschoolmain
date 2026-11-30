@@ -17,6 +17,7 @@ import {
   School,
   Send,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Target,
   Trophy,
@@ -60,6 +61,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/admin/students": Users,
   "/admin/schools": School,
   "/admin/content": PenLine,
+  "/admin/audit": ShieldCheck,
 };
 
 export function NavIcon({ href, className = "h-5 w-5" }: { href: string; className?: string }) {

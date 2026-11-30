@@ -41,6 +41,7 @@ import AdminMentors from "@/app/admin/mentors/page";
 import AdminChallengeList from "@/app/admin/challenge-list/page";
 import AdminStudents from "@/app/admin/students/page";
 import AdminContent from "@/app/admin/content/page";
+import AdminAudit from "@/app/admin/audit/page";
 import AdminSchools from "@/app/admin/schools/page";
 import AdminShop from "@/app/admin/shop/page";
 import AdminBatches from "@/app/admin/batches/page";
@@ -78,6 +79,7 @@ const ADMIN: Record<string, ComponentType> = {
   "/admin/challenge-list": AdminChallengeList,
   "/admin/students": AdminStudents,
   "/admin/content": AdminContent,
+  "/admin/audit": AdminAudit,
   "/admin/schools": AdminSchools,
   "/admin/shop": AdminShop,
   "/admin/batches": AdminBatches,

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase";
-import { initials, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { AdminTitle } from "@/components/admin/AdminShell";
+import { Avatar } from "@/components/Avatar";
 import { ROLE_LABEL } from "@/lib/login";
 import { Alert, ConfirmDialog, EmptyState, Modal, Skeleton, Spinner } from "@/components/ui";
 
@@ -16,6 +17,7 @@ type Student = {
   school_id?: string | number | null;
   username?: string | null;
   is_owner?: boolean | null;
+  avatar_url?: string | null;
 };
 
 const ROLES = ["student", "volunteer", "admin"] as const;
@@ -48,11 +50,16 @@ export default function AdminStudentsPage() {
   const [pwMsg, setPwMsg] = useState<{ text: string; error: boolean } | null>(null);
   // Maktab sinflari ro'yxati (Maktab va sinflar bo'limi sozlangan bo'lsa)
   const [schoolClasses, setSchoolClasses] = useState<string[] | null>(null);
+  const [devices, setDevices] = useState<Record<string, number> | null>(null);
 
   const load = useCallback(async () => {
     const base = "id, full_name, class_name, points, role, school_id";
-    let { data, error } = await supabase.from("profiles").select(`${base}, username, is_owner`);
+    let { data, error } = await supabase.from("profiles").select(`${base}, username, is_owner, avatar_url`);
+    if (error) ({ data, error } = await supabase.from("profiles").select(`${base}, username, is_owner`));
     if (error) ({ data, error } = await supabase.from("profiles").select(base));
+    // Har bir foydalanuvchi nechta qurilmada kirgan (yangi SQL bo'lmasa — ko'rsatilmaydi)
+    const dc = await supabase.rpc("admin_device_counts");
+    if (!dc.error) setDevices(Object.fromEntries(((dc.data as { user_id: string; devices: number }[]) || []).map((r) => [r.user_id, Number(r.devices)])));
     if (error) {
       console.error(error);
       setMessage({ text: "O‘quvchilar ro‘yxatini yuklab bo‘lmadi (admin o‘qish ruxsatini tekshiring).", error: true });
@@ -218,9 +225,7 @@ export default function AdminStudentsPage() {
             {visible.map((s, i) => (
               <li key={s.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
                 <span className="hidden w-6 text-center text-sm font-bold text-muted sm:block">{i + 1}</span>
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-leaf-200 text-xs font-black text-accent">
-                  {initials(s.full_name)}
-                </span>
+                <Avatar name={s.full_name} url={s.avatar_url} className="h-10 w-10 text-xs" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-extrabold">
                     {s.full_name || "Nomsiz"}
@@ -237,6 +242,11 @@ export default function AdminStudentsPage() {
                   <p className="truncate text-xs text-muted">
                     {s.username && <span className="font-bold text-ink/70">@{s.username} · </span>}
                     {s.class_name || "Sinf ko‘rsatilmagan"}
+                    {devices && (
+                      <span className={devices[s.id] > 2 ? "font-bold text-coral-500" : ""} title="Akkaunt ochiq turgan qurilmalar (so‘nggi 30 kun)">
+                        {" · "}📱 {devices[s.id] ?? 0}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <span className="font-display text-lg font-semibold text-accent">{(s.points ?? 0).toLocaleString("uz-UZ")}</span>
