@@ -4,6 +4,8 @@
  * Faqat NEXT_PUBLIC_DEMO=1 bo'lganda ishlatiladi (lib/supabase.ts).
  */
 
+import { DemoChannel, demoGameRpc, demoTables } from "@/lib/pixel/demo-game";
+
 const UID = "demo-user-0001";
 const USER = { id: UID, email: "demo@ecoschool.uz", aud: "authenticated", role: "authenticated", user_metadata: {} };
 
@@ -515,11 +517,18 @@ export function createDemoClient(): any {
         return { data: { subscription: { unsubscribe: () => listeners.delete(cb) } } };
       },
     },
-    from: (table: string) => new Query(table),
+    from: (table: string) => {
+      if (table.startsWith("game_")) Object.assign(DB, demoTables());
+      return new Query(table);
+    },
+    channel: (topic: string) => new DemoChannel(topic),
+    removeChannel: async (ch: DemoChannel) => ch.unsubscribe(),
+    realtime: { setAuth: async () => undefined },
     rpc: (name: string, params?: any) =>
       new Promise((r) => setTimeout(r, 120)).then(() => {
         try {
-          return { data: RPC[name] ? RPC[name](params ?? {}) : [], error: null };
+          const fn = demoGameRpc[name] ?? RPC[name];
+          return { data: fn ? fn(params ?? {}) ?? null : [], error: null };
         } catch (e: any) {
           return { data: null, error: { message: e.message } };
         }

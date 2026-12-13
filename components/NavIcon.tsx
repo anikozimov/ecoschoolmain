@@ -62,6 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/admin/schools": School,
   "/admin/content": PenLine,
   "/admin/audit": ShieldCheck,
+  "/admin/game-monitor": Gamepad2,
 };
 
 export function NavIcon({ href, className = "h-5 w-5" }: { href: string; className?: string }) {

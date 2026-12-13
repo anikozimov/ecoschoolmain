@@ -808,3 +808,52 @@ html[data-game="on"] nav.fixed { display: none !important; }
 
 :is([data-perf="lite"], [data-perf="off"]) :is(.ec-sway, .ec-spin, .ec-spin-slow, .ec-smoke, .ec-smog, .ec-wave, .ec-fly, .ec-bee, .ec-glint, .ec-dust, .ec-spot, .ec-ghost) { animation: none !important; }
 :is([data-perf="lite"], [data-perf="off"]) .ec-tile svg { filter: none; }
+
+/* ─────────── PIXEL OLAMI ─────────── */
+@utility pixel-panel {
+  background: #f6efd9;
+  border: 2px solid #12302a;
+  box-shadow: 0 3px 0 #12302a, 0 10px 24px rgb(0 0 0 / 0.18);
+  color: #12302a;
+}
+@utility pixel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border: 2px solid #12302a;
+  border-radius: 0.6rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 3px 0 #12302a;
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
+  &:hover:not(:disabled) { filter: brightness(1.06); }
+  &:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #12302a; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+@utility hud-btn {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid #12302a;
+  border-radius: 0.7rem;
+  background: #f6efd9;
+  color: #12302a;
+  box-shadow: 0 3px 0 #12302a;
+  &:active { transform: translateY(2px); box-shadow: 0 1px 0 #12302a; }
+}
+@utility dpad-btn {
+  display: grid;
+  place-items: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  border: 2px solid #12302a;
+  border-radius: 0.8rem;
+  background: rgb(246 239 217 / 0.92);
+  color: #12302a;
+  box-shadow: 0 3px 0 #12302a;
+  touch-action: none;
+  &:active { transform: translateY(2px); box-shadow: 0 1px 0 #12302a; background: #e0a92e; }
+}

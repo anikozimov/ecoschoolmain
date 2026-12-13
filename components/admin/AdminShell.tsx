@@ -38,6 +38,7 @@ const NAV = [
   { href: "/admin/challenge-list", label: "Challenge ro‘yxati", icon: "📝", key: null, group: "Sayt", mentor: false },
   { href: "/admin/events", label: "Tadbirlar", icon: "📅", key: null, group: null, mentor: false },
   { href: "/admin/mentors", label: "Mentorlar", icon: "🎓", key: null, group: null, mentor: false },
+  { href: "/admin/game-monitor", label: "Pixel Olami monitori", icon: "🎮", key: null, group: null, mentor: true },
   { href: "/admin/students", label: "Foydalanuvchilar", icon: "👥", key: null, group: null, mentor: false },
   { href: "/admin/schools", label: "Maktab va sinflar", icon: "🏫", key: null, group: null, mentor: false },
   { href: "/admin/content", label: "Sahifa matnlari", icon: "✍️", key: null, group: null, mentor: false },
