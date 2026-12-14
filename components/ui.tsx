@@ -129,19 +129,26 @@ export function Modal({
   size?: "md" | "lg";
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // onClose har chizishda yangi funksiya bo'ladi — uni ref'da saqlaymiz, aks holda
+  // effekt har harfdan keyin qayta ishlab, fokusni inputdan tortib olardi
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    ref.current?.focus();
+    // faqat ochilganda bir marta, va ichida fokus allaqachon bo'lmasa
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

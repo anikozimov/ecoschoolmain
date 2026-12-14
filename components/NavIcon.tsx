@@ -38,7 +38,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/class-leaderboard": School,
   "/league": Medal,
   "/shop": ShoppingBag,
-  "/game": Gamepad2,
+  "/game": Turtle,
   "/impact": Globe,
   "/green-flag": Flag,
   "/calendar": CalendarDays,

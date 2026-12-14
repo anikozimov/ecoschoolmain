@@ -155,10 +155,13 @@ export default function ProfilePage() {
             </button>
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-leaf-300">
-                {isOwner ? "Bosh admin" : isAdmin ? "Administrator" : isStaff ? "Tekshiruvchi" : "Eko-qahramon"}
+                {isOwner ? "Bosh admin" : isAdmin ? "Administrator" : isStaff ? "Tekshiruvchi" : isVolunteer ? "Volontyor" : "Eko-qahramon"}
               </p>
               <h1 className="mt-1 text-3xl font-semibold sm:text-4xl">{profile?.full_name || "Foydalanuvchi"}</h1>
               <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
+                {isVolunteer && (
+                  <span className="chip bg-sand-200 text-forest-950">🤝 Volontyor{volHours !== null ? ` · ${formatHours(volHours)}` : ""}</span>
+                )}
                 {profile?.class_name && <span className="chip bg-white/10 text-white">🏫 {profile.class_name}-sinf</span>}
                 {profile?.school_code && <span className="chip bg-white/10 text-white">🔑 {profile.school_code}</span>}
                 <span className="chip bg-white/10 text-white">👤 {displayLogin(user.email, profile?.username)}</span>
@@ -222,7 +225,7 @@ export default function ProfilePage() {
               <span className="grid h-11 w-11 place-items-center rounded-xl bg-sand-100 text-2xl">🤝</span>
               <span className="flex-1">
                 <span className="block font-extrabold">Volontyor ishlarim</span>
-                <span className="block text-xs text-muted">{volHours === null ? "…" : `Tasdiqlangan: ${formatHours(volHours)}`}</span>
+                <span className="block text-xs text-muted">{volHours === null ? "…" : `Tasdiqlangan: ${formatHours(volHours)}`} · ish soatini yozish</span>
               </span>
               <span className="text-accent">→</span>
             </Link>

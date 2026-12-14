@@ -38,7 +38,7 @@ export function Podium({ items, initialsOf }: { items: PodiumItem[]; initialsOf?
   );
 }
 
-export function LeaderboardSwitch({ active }: { active: "students" | "classes" }) {
+export function LeaderboardSwitch({ active }: { active: "students" | "classes" | "league" }) {
   return (
     <div className="inline-flex rounded-full border border-line bg-surface p-1">
       <Link
@@ -56,6 +56,14 @@ export function LeaderboardSwitch({ active }: { active: "students" | "classes" }
         }`}
       >
         🏫 Sinflar
+      </Link>
+      <Link
+        href="/league"
+        className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+          active === "league" ? "bg-glow text-forest-950" : "text-muted hover:text-ink"
+        }`}
+      >
+        🏅 Liga
       </Link>
     </div>
   );

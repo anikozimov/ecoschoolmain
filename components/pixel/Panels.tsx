@@ -10,22 +10,29 @@ import { CROPS, LAWS, SHOP, type Resident, type Title } from "@/lib/pixel/world"
 import type { ChatRow } from "@/lib/pixel/net";
 
 // ─────────────── UMUMIY PANEL ───────────────
-export function Panel({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Panel({ title, onClose, children, wide = false, top = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; top?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", k);
-    ref.current?.focus();
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  }, []);
   return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center bg-[#0b1f1a]/45 p-0 sm:items-center sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className={`absolute inset-0 z-30 flex justify-center bg-[#0b1f1a]/45 p-0 sm:items-center sm:p-4 ${top ? "items-start pt-2" : "items-end"}`}
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div
         ref={ref}
         tabIndex={-1}
         role="dialog"
         aria-label={title}
-        className={`pixel-panel max-h-[85%] w-full overflow-y-auto rounded-t-2xl outline-none sm:rounded-2xl ${wide ? "sm:max-w-2xl" : "sm:max-w-md"}`}
+        className={`pixel-panel w-full overflow-y-auto outline-none sm:rounded-2xl ${top ? "max-h-[60%] rounded-2xl mx-2" : "max-h-[85%] rounded-t-2xl"} ${wide ? "sm:max-w-2xl" : "sm:max-w-md"}`}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b-2 border-[#12302a] bg-[#f6efd9] px-4 py-3">
           <h2 className="font-display text-lg font-semibold">{title}</h2>
@@ -69,17 +76,33 @@ export function CharPreview({ avatar, sprite, size = 64, gold = false, dir = 0 }
   return <canvas ref={ref} width={16} height={24} style={{ width: size, height: size * 1.5, imageRendering: "pixelated" }} aria-hidden />;
 }
 
-// ─────────────── AVATAR ───────────────
-const PRESETS: A.Avatar[] = [
-  { base: 0, skin: 1, hair: 0, shirt: 0, pants: 0 },
-  { base: 1, skin: 0, hair: 2, shirt: 7, pants: 3 },
-  { base: 2, skin: 2, hair: 4, shirt: 1, pants: 0 },
-  { base: 3, skin: 1, hair: 3, shirt: 3, pants: 5 },
-  { base: 4, skin: 3, hair: 0, shirt: 6, pants: 2 },
-  { base: 5, skin: 1, hair: 0, shirt: 4, pants: 3 },
-];
+// ─────────────── RASMDAN QAHRAMON ───────────────
+// Rasm serverga yuborilmaydi: qurilmaning o'zida teri, soch, kiyim ranglari, soch uzunligi,
+// ko'zoynak va soqol aniqlanadi. Ranglar aniq (#rrggbb) olinadi — palitraga yaxlitlanmaydi.
+type RGB = [number, number, number];
+const toHex = (c: RGB) => `#${c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("")}`;
+const dist = (p: RGB, q: RGB) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]);
+const lum = (p: RGB) => p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11;
+function median(px: RGB[]): RGB | null {
+  if (px.length < 4) return null;
+  const m = (k: 0 | 1 | 2) => px.map((p) => p[k]).sort((a, b) => a - b)[Math.floor(px.length / 2)];
+  return [m(0), m(1), m(2)];
+}
+// Ikki asosiy rang (k-means, k=2)
+function twoColors(px: RGB[]): { a: RGB; b: RGB; share: number } | null {
+  if (px.length < 8) return null;
+  let a = px[0], b = px[px.length - 1];
+  for (let it = 0; it < 8; it++) {
+    const A: RGB[] = [], B: RGB[] = [];
+    for (const p of px) (dist(p, a) <= dist(p, b) ? A : B).push(p);
+    a = median(A) ?? a;
+    b = median(B) ?? b;
+  }
+  const na = px.filter((p) => dist(p, a) <= dist(p, b)).length;
+  return na >= px.length / 2 ? { a, b, share: 1 - na / px.length } : { a: b, b: a, share: na / px.length };
+}
 
-async function pixelate(file: File, body: A.Avatar): Promise<string> {
+async function avatarFromPhoto(file: File, cur: A.Avatar): Promise<A.Avatar> {
   const url = URL.createObjectURL(file);
   try {
     const im = await new Promise<HTMLImageElement>((res, rej) => {
@@ -88,113 +111,313 @@ async function pixelate(file: File, body: A.Avatar): Promise<string> {
       i.onerror = () => rej(new Error("Rasmni o'qib bo'lmadi"));
       i.src = url;
     });
-    // yuz qismi: markazdan kvadrat → 8×8
-    const face = document.createElement("canvas");
-    face.width = 8;
-    face.height = 8;
-    const f = face.getContext("2d")!;
-    const s = Math.min(im.width, im.height) * 0.72;
-    f.imageSmoothingEnabled = true;
-    f.drawImage(im, (im.width - s) / 2, (im.height - s) / 2 - s * 0.06, s, s, 0, 0, 8, 8);
-    const fd = f.getImageData(0, 0, 8, 8);
-    for (let i = 0; i < fd.data.length; i += 4) for (let k = 0; k < 3; k++) fd.data[i + k] = Math.round(fd.data[i + k] / 36) * 36;
-    f.putImageData(fd, 0, 0);
+    const full = im.height > im.width * 1.6; // bo'yi uzun rasm — butun gavda
+    const W = 60, H = full ? 120 : 80;
     const c = document.createElement("canvas");
-    c.width = 16;
-    c.height = 24;
-    const x = c.getContext("2d")!;
-    x.imageSmoothingEnabled = false;
-    const bodyImg = A.character(body, 0, 0);
-    x.drawImage(bodyImg, 0, 0);
-    x.drawImage(face, 4, 3);
-    x.drawImage(bodyImg, 0, 0, 16, 3, 0, 0, 16, 3);
-    return c.toDataURL("image/png");
+    c.width = W;
+    c.height = H;
+    const x = c.getContext("2d", { willReadFrequently: true })!;
+    const ratio = W / H, s = Math.min(im.width, im.height * ratio);
+    x.drawImage(im, (im.width - s) / 2, (im.height - s / ratio) / 2, s, s / ratio, 0, 0, W, H);
+    const d = x.getImageData(0, 0, W, H).data;
+    const region = (x0: number, y0: number, x1: number, y1: number, ok: (p: RGB) => boolean = () => true) => {
+      const out: RGB[] = [];
+      for (let y = Math.floor(y0 * H); y < y1 * H; y++)
+        for (let xx = Math.floor(x0 * W); xx < x1 * W; xx++) {
+          const i = (y * W + xx) * 4;
+          const p: RGB = [d[i], d[i + 1], d[i + 2]];
+          if (ok(p)) out.push(p);
+        }
+      return out;
+    };
+    // kadr ulushlari: portret yoki butun gavda
+    const F = full
+      ? { hair: [0.32, 0.01, 0.68, 0.07], face: [0.38, 0.09, 0.62, 0.18], eyes: [0.36, 0.1, 0.64, 0.13], jaw: [0.4, 0.16, 0.6, 0.2], top: [0.25, 0.27, 0.75, 0.5], legs: [0.3, 0.6, 0.7, 0.85], feet: [0.25, 0.92, 0.75, 0.99], side: [0.12, 0.18, 0.28, 0.3] }
+      : { hair: [0.3, 0.04, 0.7, 0.2], face: [0.38, 0.32, 0.62, 0.55], eyes: [0.34, 0.34, 0.66, 0.42], jaw: [0.4, 0.55, 0.6, 0.64], top: [0.2, 0.8, 0.8, 0.99], legs: null, feet: null, side: [0.12, 0.5, 0.28, 0.72] };
+    const bgs = [region(0, 0, 0.12, 0.1), region(0.88, 0, 1, 0.1)].map(median).filter(Boolean) as RGB[];
+    const notBg = (p: RGB) => bgs.every((b) => dist(p, b) > 55);
+    const skinLike = (p: RGB) => p[0] > 60 && p[0] > p[2] + 8 && p[0] >= p[1] && p[0] - p[1] < 90;
+    const r4 = (k: number[] | null, ok?: (p: RGB) => boolean) => (k ? region(k[0], k[1], k[2], k[3], ok) : []);
+    const skin = median(r4(F.face, skinLike)) ?? median(r4(F.face));
+    const hairPx = r4(F.hair, (p) => notBg(p) && (!skin || dist(p, skin) > 60));
+    const hair = median(hairPx);
+    const out: A.Avatar = { ...cur, acc: [...(cur.acc ?? []).filter((a) => !["kozoynak", "soqol", "moylov"].includes(a))] };
+    if (skin) out.skin = toHex(skin);
+    if (hair && hairPx.length > 20) out.hair = toHex(hair);
+    else if (skin) out.base = 11; // soch ko'rinmayapti — kalta
+    // soch uzunligi
+    if (hair && out.base !== 11) {
+      const side = [...r4(F.side), ...r4(F.side ? [1 - F.side[2], F.side[1], 1 - F.side[0], F.side[3]] : null)];
+      const longH = side.length > 0 && side.filter((p) => dist(p, hair) < 70).length / side.length > 0.45;
+      if (cur.base !== 4 && cur.base !== 5) out.base = longH ? 1 : cur.base === 1 ? 0 : cur.base;
+    }
+    // ko'zoynak: ko'z chizig'ida qora ramka ko'p
+    if (skin) {
+      const band = r4(F.eyes);
+      const dark = band.filter((p) => lum(p) < lum(skin) * 0.45).length / Math.max(1, band.length);
+      if (dark > 0.28) out.acc!.push("kozoynak");
+      const jaw = r4(F.jaw);
+      const beard = jaw.filter((p) => lum(p) < lum(skin) * 0.6 && dist(p, skin) > 80).length / Math.max(1, jaw.length);
+      if (beard > 0.45) out.acc!.push("soqol");
+    }
+    // ustki kiyim: ikki asosiy rang
+    const torso = r4(F.top, notBg);
+    const tc = twoColors(torso);
+    if (tc) {
+      out.topC = toHex(tc.a);
+      if (tc.share > 0.12 && dist(tc.a, tc.b) > 90) {
+        out.top2C = toHex(tc.b);
+        // markazda ikkinchi rang — ochiq kurtka; qatorlab almashsa — sviter
+        const mid = r4(full ? [0.44, 0.28, 0.56, 0.48] : [0.44, 0.82, 0.56, 0.98], notBg);
+        const midB = mid.filter((p) => dist(p, tc.b) < dist(p, tc.a)).length / Math.max(1, mid.length);
+        let flips = 0, prev = -1;
+        const rows = full ? [0.3, 0.34, 0.38, 0.42, 0.46] : [0.83, 0.87, 0.91, 0.95];
+        for (const ry of rows) {
+          const row = region(0.3, ry, 0.7, ry + 0.02, notBg);
+          const k = row.filter((p) => dist(p, tc.b) < dist(p, tc.a)).length > row.length / 2 ? 1 : 0;
+          if (prev >= 0 && k !== prev) flips++;
+          prev = k;
+        }
+        if (flips >= 2) out.top = 2;
+        else if (midB > 0.55) out.top = 4;
+        else if (lum(tc.b) > 200 && (cur.top ?? 0) === 0) out.top = 1;
+      } else if ((cur.top ?? 0) === 4 || (cur.top ?? 0) === 2) out.top = 0;
+    }
+    if (full) {
+      const legs = median(r4(F.legs, notBg));
+      if (legs) {
+        out.bottomC = toHex(legs);
+        if (skin && dist(legs, skin) < 60) out.bottom = 2;
+        else if (legs[2] > legs[0] + 25 && legs[2] > 90) out.bottom = 1; // ko'kish — jinsi
+      }
+      const feet = median(r4(F.feet, notBg));
+      if (feet) {
+        out.shoesC = toHex(feet);
+        out.shoes = lum(feet) > 200 ? 0 : 1;
+      }
+    }
+    return out;
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-export function AvatarPanel({ initial, sprite, status, onSave, onClearSprite, onClose }: {
-  initial: A.Avatar; sprite: string | null; status: string;
-  onSave: (av: A.Avatar, sprite: string | null) => Promise<void>; onClearSprite: () => Promise<void>; onClose: () => void;
-}) {
-  const [av, setAv] = useState<A.Avatar>({ base: 0, skin: 0, hair: 0, shirt: 0, pants: 0, ...initial });
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const row = (label: string, key: keyof A.Avatar, colors: string[] | null, n: number) => (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-sm font-semibold">{label}</span>
-      <div className="flex flex-wrap justify-end gap-1.5">
-        {Array.from({ length: n }, (_, i) => (
-          <button
-            key={i}
-            onClick={() => setAv((a) => ({ ...a, [key]: i }))}
-            aria-label={`${label} ${i + 1}`}
-            className={`h-7 min-w-7 rounded-md border-2 px-1 text-[11px] font-bold ${av[key] === i ? "border-[#12302a] ring-2 ring-[#e0a92e]" : "border-[#12302a]/30"}`}
-            style={colors ? { background: colors[i] } : undefined}
-          >
-            {colors ? "" : A.HAIR_STYLES[i]}
-          </button>
-        ))}
-      </div>
+// ─────────────── GARDEROB ───────────────
+function Swatches({ value, onChange, colors, label }: { value: string | number | undefined; onChange: (c: string) => void; colors: string[]; label: string }) {
+  const cur = typeof value === "string" ? value.toLowerCase() : "";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      {colors.map((c) => (
+        <button key={c} onClick={() => onChange(c)} aria-label={`${label}: ${c}`} className={`h-7 w-7 rounded-md border-2 ${cur === c.toLowerCase() ? "border-[#12302a] ring-2 ring-[#e0a92e]" : "border-[#12302a]/25"}`} style={{ background: c }} />
+      ))}
+      <label className="relative grid h-7 w-7 cursor-pointer place-items-center overflow-hidden rounded-md border-2 border-dashed border-[#12302a]/40 bg-white text-xs" title="Istalgan rang">
+        🎨
+        <input type="color" value={cur && /^#[0-9a-f]{6}$/.test(cur) ? cur : "#888888"} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label={`${label}: istalgan rang`} />
+      </label>
     </div>
   );
+}
+
+function OptionGrid({ items, value, owned, base, apply, onPick, onBuy, size = 26 }: {
+  items: { i: number; name: string; price?: number; key?: string }[]; value: number; owned: string[]; base: A.Avatar;
+  apply: (av: A.Avatar, i: number) => A.Avatar; onPick: (i: number) => void; onBuy: (key: string, price: number, name: string) => void; size?: number;
+}) {
   return (
-    <Panel title="Avatarim" onClose={onClose} wide>
-      <div className="grid gap-5 sm:grid-cols-[150px_1fr]">
-        <div className="flex flex-col items-center gap-2">
-          <div className="grid place-items-center rounded-xl border-2 border-[#12302a] bg-[#cfe9d6] p-3">
-            <CharPreview avatar={av} sprite={photo ?? null} size={84} />
+    <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+      {items.map((it) => {
+        const locked = !!it.key && !owned.includes(it.key);
+        return (
+          <button
+            key={it.i}
+            onClick={() => (locked ? onBuy(it.key!, it.price ?? 0, it.name) : onPick(it.i))}
+            className={`relative flex flex-col items-center rounded-lg border-2 bg-[#e9f4ec] px-0.5 pb-1 pt-0.5 ${value === it.i ? "border-[#12302a] ring-2 ring-[#e0a92e]" : "border-transparent"}`}
+            title={locked ? `${it.name} — 🪙${it.price} (Eko-bozor)` : it.name}
+          >
+            <CharPreview avatar={apply(base, it.i)} size={size} />
+            <span className="mt-0.5 line-clamp-1 text-[10px] font-semibold leading-tight">{it.name}</span>
+            {locked && <span className="absolute right-0.5 top-0.5 rounded bg-[#e0a92e] px-1 text-[9px] font-bold">🔒{it.price}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const PRESETS: A.Avatar[] = [
+  { base: 0, skin: 1, hair: 0, top: 0, topC: "#2f8f4e", bottom: 1, bottomC: "#3a5a8a", shoes: 0, shoesC: "#2d6fc4" },
+  { base: 8, skin: 0, hair: 2, top: 2, topC: "#e46aa0", top2C: "#f2efe6", bottom: 3, bottomC: "#1f2a44", shoes: 1 },
+  { base: 2, skin: 2, hair: 4, top: 3, topC: "#2d6fc4", top2C: "#f2efe6", bottom: 4, bottomC: "#3b3b3b", shoes: 0, shoesC: "#c8402a" },
+  { base: 9, skin: 1, hair: 3, top: 1, topC: "#e0a92e", top2C: "#ffffff", bottom: 0, bottomC: "#2f5a3a", shoes: 1, acc: ["kozoynak"] },
+  { base: 7, skin: 3, hair: 0, top: 5, topC: "#1f2a44", top2C: "#c8402a", bottom: 0, bottomC: "#2a3550", shoes: 1 },
+  { base: 5, skin: 1, hair: 0, top: 4, topC: "#7d4fb5", top2C: "#f2efe6", bottom: 3, bottomC: "#2a3550", shoes: 1 },
+];
+const HAIR_COLORS = ["#1c1c1c", "#2b1d14", "#5a3a22", "#8b5a2b", "#d9a441", "#f1e2b0", "#a33b20", "#6b6b6b"];
+
+export function AvatarPanel({ initial, sprite, status, wardrobe, coins, onSave, onClearSprite, onBuy, onClose }: {
+  initial: A.Avatar; sprite: string | null; status: string; wardrobe: string[]; coins: number;
+  onSave: (av: A.Avatar, sprite: string | null) => Promise<void>; onClearSprite: () => Promise<void>;
+  onBuy: (key: string) => Promise<boolean>; onClose: () => void;
+}) {
+  const [av, setAv] = useState<A.Avatar>(() => {
+    const r = A.resolveAvatar(initial);
+    return { ...initial, top: r.top, topC: r.topC, top2C: r.top2C, bottom: r.bottom, bottomC: r.bottomC, shoes: r.shoes, shoesC: r.shoesC, hat: r.hat, hatC: r.hatC, acc: [...r.acc] };
+  });
+  const [tab, setTab] = useState<"rasm" | "yuz" | "soch" | "ust" | "past" | "aks">("rasm");
+  const [fromPhoto, setFromPhoto] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [dir, setDir] = useState<A.Dir>(0);
+  const set = (patch: Partial<A.Avatar>) => setAv((a) => ({ ...a, ...patch }));
+  const hasAcc = (k: string) => (av.acc ?? []).includes(k);
+  const toggleAcc = (k: string) => set({ acc: hasAcc(k) ? (av.acc ?? []).filter((x) => x !== k) : [...(av.acc ?? []), k].slice(-5) });
+  const buy = async (key: string, price: number, name: string) => {
+    if (coins < price) return setErr(`${name} uchun 🪙${price} kerak (sizda ${coins}). Tanga dehqonchilik va eko-vazifalardan keladi.`);
+    if (!window.confirm(`${name} — 🪙${price}. Sotib olasizmi?`)) return;
+    setErr("");
+    await onBuy(key);
+  };
+  useEffect(() => {
+    const t = setInterval(() => setDir((d) => ([0, 2, 1, 3] as A.Dir[])[([0, 2, 1, 3].indexOf(d) + 1) % 4]), 2500);
+    return () => clearInterval(t);
+  }, []);
+  const tabs = [
+    ["rasm", "📷 Rasmdan"],
+    ["yuz", "Yuz"],
+    ["soch", "Soch"],
+    ["ust", "Ustki kiyim"],
+    ["past", "Pastki / oyoq"],
+    ["aks", "Aksessuar"],
+  ] as const;
+  return (
+    <Panel title="Garderob" onClose={onClose} wide>
+      <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+        <div className="flex flex-row items-center gap-3 sm:flex-col">
+          <div className="grid place-items-center rounded-xl border-2 border-[#12302a] bg-gradient-to-b from-[#cfe9d6] to-[#9fd27f] p-3">
+            <CharPreview avatar={av} size={84} dir={dir} />
           </div>
-          {sprite && !photo && (
-            <div className="text-center text-xs">
-              <p className="font-semibold">Rasmli avatar: {status === "approved" ? "✅ tasdiqlangan" : status === "pending" ? "⏳ Eco Team tekshirmoqda" : status === "rejected" ? "❌ rad etilgan" : ""}</p>
-              <button className="mt-1 underline" onClick={() => onClearSprite()}>
-                Rasmni olib tashlash
-              </button>
-            </div>
-          )}
+          <div className="flex gap-1 sm:justify-center">
+            {([0, 2, 1] as A.Dir[]).map((dd) => (
+              <CharPreview key={dd} avatar={av} size={22} dir={dd} />
+            ))}
+          </div>
+          <p className="text-center text-xs font-semibold">🪙 {coins}</p>
+          {sprite && <p className="text-center text-[11px] text-[#5b6e69]">Eski rasmli avatar ({status === "approved" ? "tasdiqlangan" : status === "pending" ? "tekshiruvda" : "rad etilgan"}) saqlaganda olib tashlanadi.</p>}
         </div>
-        <div className="space-y-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#5b6e69]">Tayyor qahramonlar</p>
-          <div className="grid grid-cols-6 gap-1.5">
-            {PRESETS.map((p, i) => (
-              <button key={i} onClick={() => setAv(p)} className={`grid place-items-center rounded-lg border-2 bg-[#e9f4ec] py-1 ${av.base === p.base && av.shirt === p.shirt ? "border-[#12302a]" : "border-transparent"}`} aria-label={`Qahramon ${i + 1}`}>
-                <CharPreview avatar={p} size={26} />
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap gap-1">
+            {tabs.map(([k, l]) => (
+              <button key={k} onClick={() => setTab(k)} className={`rounded-lg border-2 px-2.5 py-1 text-xs font-bold ${tab === k ? "border-[#12302a] bg-[#e0a92e]" : "border-[#12302a]/20 bg-white"}`}>
+                {l}
               </button>
             ))}
           </div>
-          {row("Soch turi", "base", null, 6)}
-          {row("Teri", "skin", A.SKIN, 5)}
-          {row("Soch rangi", "hair", A.HAIR, 8)}
-          {row("Ko'ylak", "shirt", A.SHIRT, 8)}
-          {row("Shim", "pants", A.PANTS, 6)}
-          <div className="rounded-xl border-2 border-dashed border-[#12302a]/40 p-3 text-sm">
-            <p className="font-semibold">📷 O'z rasmingizdan pixel avatar</p>
-            <p className="mt-1 text-xs text-[#5b6e69]">Rasm qurilmangizning o'zida 16×24 pikselga aylantiriladi — serverga asl rasm yuborilmaydi. Faqat o'z rasmingizni tanlang (7-qonun); Eco Team tasdiqlagach boshqalarga ko'rinadi.</p>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="mt-2 block w-full text-xs"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                if (f.size > 8 * 1024 * 1024) return setErr("Rasm 8 MB dan kichik bo'lsin");
-                try {
-                  setPhoto(await pixelate(f, av));
-                  setErr("");
-                } catch (x) {
-                  setErr((x as Error).message);
-                }
-              }}
-            />
-            {photo && (
-              <button className="mt-1 text-xs underline" onClick={() => setPhoto(null)}>
-                Rasmsiz davom etish
-              </button>
-            )}
-          </div>
+
+          {tab === "rasm" && (
+            <>
+              <label className="block cursor-pointer rounded-xl border-2 border-dashed border-[#2f8f4e] bg-[#e9f4ec] p-3 text-sm hover:bg-[#dff0e4]">
+                <p className="font-bold">📷 Rasmimdan qahramon yasash</p>
+                <p className="mt-1 text-xs text-[#5b6e69]">Yuzingiz va kiyimingiz ko'rinadigan rasm tanlang (butun bo'yingiz tushgan rasm bo'lsa — shim va oyoq kiyim ham olinadi). Teri, soch, kiyim ranglari, soch uzunligi, ko'zoynak, soqol aniqlanadi. Rasm serverga yuborilmaydi.</p>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    if (f.size > 12 * 1024 * 1024) return setErr("Rasm 12 MB dan kichik bo'lsin");
+                    try {
+                      setAv(await avatarFromPhoto(f, av));
+                      setFromPhoto(true);
+                      setErr("");
+                    } catch (x) {
+                      setErr((x as Error).message);
+                    }
+                  }}
+                />
+              </label>
+              {fromPhoto && <p className="rounded-lg bg-[#fff6dc] p-2 text-xs">✨ Qahramon rasmingizga qarab yasaldi. Boshqa bo'limlarda soch turi, kiyim turini aniqlashtiring yoki garderobdan boshqa kiyim tanlang.</p>}
+              <p className="text-xs font-bold uppercase tracking-wider text-[#5b6e69]">Yoki tayyor qahramon</p>
+              <div className="grid grid-cols-6 gap-1.5">
+                {PRESETS.map((p, i) => (
+                  <button key={i} onClick={() => setAv({ ...p })} className="grid place-items-center rounded-lg border-2 border-transparent bg-[#e9f4ec] py-1 hover:border-[#12302a]/40" aria-label={`Qahramon ${i + 1}`}>
+                    <CharPreview avatar={p} size={26} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {tab === "yuz" && (
+            <>
+              <p className="text-sm font-semibold">Teri rangi</p>
+              <Swatches value={typeof av.skin === "number" ? A.SKIN[av.skin] : av.skin} onChange={(c) => set({ skin: c })} colors={A.SKIN} label="Teri" />
+              <p className="text-sm font-semibold">Yuz</p>
+              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                {A.ACCESSORIES.filter((a) => ["sepkil", "kozoynak", "quyosh", "moylov", "soqol"].includes(a.key)).map((a) => {
+                  const locked = !!a.wkey && !wardrobe.includes(a.wkey);
+                  return (
+                    <button key={a.key} onClick={() => (locked ? buy(a.wkey!, a.price ?? 0, a.name) : toggleAcc(a.key))} className={`relative flex flex-col items-center rounded-lg border-2 bg-[#e9f4ec] px-0.5 pb-1 pt-0.5 ${hasAcc(a.key) ? "border-[#12302a] ring-2 ring-[#e0a92e]" : "border-transparent"}`}>
+                      <CharPreview avatar={{ ...av, acc: [...(av.acc ?? []).filter((x) => x !== a.key), a.key] }} size={26} />
+                      <span className="mt-0.5 line-clamp-1 text-[10px] font-semibold">{a.name}</span>
+                      {locked && <span className="absolute right-0.5 top-0.5 rounded bg-[#e0a92e] px-1 text-[9px] font-bold">🔒{a.price}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {tab === "soch" && (
+            <>
+              <OptionGrid items={A.HAIR_STYLES.map((n, i) => ({ i, name: n }))} value={av.base ?? 0} owned={wardrobe} base={{ ...av, hat: 0 }} apply={(a, i) => ({ ...a, base: i })} onPick={(i) => set({ base: i })} onBuy={buy} />
+              <p className="text-sm font-semibold">Soch rangi</p>
+              <Swatches value={typeof av.hair === "number" ? A.HAIR[av.hair] : av.hair} onChange={(c) => set({ hair: c })} colors={HAIR_COLORS} label="Soch rangi" />
+            </>
+          )}
+
+          {tab === "ust" && (
+            <>
+              <OptionGrid items={A.TOPS} value={av.top ?? 0} owned={wardrobe} base={av} apply={(a, i) => ({ ...a, top: i })} onPick={(i) => set({ top: i })} onBuy={buy} />
+              <p className="text-sm font-semibold">Asosiy rang</p>
+              <Swatches value={av.topC} onChange={(c) => set({ topC: c })} colors={A.PALETTE} label="Ustki kiyim rangi" />
+              <p className="text-sm font-semibold">Ikkinchi rang <span className="font-normal text-[#5b6e69]">(yo'l-yo'l, ichki ko'ylak, galstuk)</span></p>
+              <Swatches value={av.top2C} onChange={(c) => set({ top2C: c })} colors={A.PALETTE} label="Ikkinchi rang" />
+            </>
+          )}
+
+          {tab === "past" && (
+            <>
+              <OptionGrid items={A.BOTTOMS} value={av.bottom ?? 0} owned={wardrobe} base={av} apply={(a, i) => ({ ...a, bottom: i })} onPick={(i) => set({ bottom: i })} onBuy={buy} />
+              <Swatches value={av.bottomC} onChange={(c) => set({ bottomC: c })} colors={["#2a3550", "#3a5a8a", "#5b6e8a", "#3b3b3b", "#4a3b2a", "#2f5a3a", "#6a2f2f", "#c9b48a", "#f2efe6", "#1f2a44"]} label="Pastki kiyim rangi" />
+              <p className="text-sm font-semibold">Oyoq kiyim</p>
+              <OptionGrid items={A.SHOES} value={av.shoes ?? 0} owned={wardrobe} base={av} apply={(a, i) => ({ ...a, shoes: i })} onPick={(i) => set({ shoes: i })} onBuy={buy} />
+              <Swatches value={av.shoesC} onChange={(c) => set({ shoesC: c })} colors={["#3a2a22", "#1c1c1c", "#f2efe6", "#2d6fc4", "#c8402a", "#2f8f4e", "#8a5a2f"]} label="Oyoq kiyim rangi" />
+            </>
+          )}
+
+          {tab === "aks" && (
+            <>
+              <p className="text-sm font-semibold">Bosh kiyim</p>
+              <OptionGrid items={A.HATS} value={av.hat ?? 0} owned={wardrobe} base={av} apply={(a, i) => ({ ...a, hat: i })} onPick={(i) => set({ hat: i })} onBuy={buy} />
+              <Swatches value={av.hatC} onChange={(c) => set({ hatC: c })} colors={A.PALETTE} label="Bosh kiyim va sharf rangi" />
+              <p className="text-sm font-semibold">Aksessuarlar</p>
+              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                {A.ACCESSORIES.filter((a) => ["soat", "sharf", "quloqchin", "ryukzak"].includes(a.key)).map((a) => {
+                  const locked = !!a.wkey && !wardrobe.includes(a.wkey);
+                  return (
+                    <button key={a.key} onClick={() => (locked ? buy(a.wkey!, a.price ?? 0, a.name) : toggleAcc(a.key))} className={`relative flex flex-col items-center rounded-lg border-2 bg-[#e9f4ec] px-0.5 pb-1 pt-0.5 ${hasAcc(a.key) ? "border-[#12302a] ring-2 ring-[#e0a92e]" : "border-transparent"}`}>
+                      <CharPreview avatar={{ ...av, acc: [...(av.acc ?? []).filter((x) => x !== a.key), a.key] }} size={26} dir={a.key === "ryukzak" ? 1 : 0} />
+                      <span className="mt-0.5 line-clamp-1 text-[10px] font-semibold">{a.name}</span>
+                      {locked && <span className="absolute right-0.5 top-0.5 rounded bg-[#e0a92e] px-1 text-[9px] font-bold">🔒{a.price}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-[#5b6e69]">Ko'pi bilan 5 ta aksessuar. 🔒 belgili kiyimlar Eko-bozordan o'yin tangasiga olinadi.</p>
+            </>
+          )}
+
           {err && <p className="text-sm font-semibold text-[#c8402a]">{err}</p>}
           <PixBtn
             disabled={busy}
@@ -202,7 +425,8 @@ export function AvatarPanel({ initial, sprite, status, onSave, onClearSprite, on
             onClick={async () => {
               setBusy(true);
               try {
-                await onSave(av, photo);
+                if (sprite) await onClearSprite();
+                await onSave(av, null);
                 onClose();
               } catch (x) {
                 setErr((x as Error).message);
@@ -211,7 +435,7 @@ export function AvatarPanel({ initial, sprite, status, onSave, onClearSprite, on
               }
             }}
           >
-            {busy ? "Saqlanmoqda…" : photo ? "Saqlash va tasdiqlashga yuborish" : "Saqlash"}
+            {busy ? "Saqlanmoqda…" : "Kiyinish va saqlash"}
           </PixBtn>
         </div>
       </div>
@@ -220,11 +444,11 @@ export function AvatarPanel({ initial, sprite, status, onSave, onClearSprite, on
 }
 
 // ─────────────── DO'KON ───────────────
-export function ShopPanel({ coins, upgrades, pet, house, inClass, onBuy, onClose }: {
+export function ShopPanel({ coins, upgrades, pet, house, inClass, onBuy, onClose, onWardrobe }: {
   coins: number; upgrades: string[]; pet: string | null; house: { roof: string; wall: string }; inClass: boolean;
-  onBuy: (key: string, cat: string) => void; onClose: () => void;
+  onBuy: (key: string, cat: string) => void; onClose: () => void; onWardrobe?: () => void;
 }) {
-  const [tab, setTab] = useState<"place" | "upgrade" | "look" | "pet">("place");
+  const [tab, setTab] = useState<"place" | "upgrade" | "look" | "pet" | "wear">("place");
   const items = SHOP.filter((s) => (tab === "look" ? s.cat === "roof" || s.cat === "wall" : s.cat === tab));
   const owned = (k: string, cat: string) => (cat === "upgrade" && upgrades.includes(k)) || (cat === "pet" && pet === k.slice(4)) || (cat === "roof" && house.roof === k.slice(5)) || (cat === "wall" && house.wall === k.slice(5));
   return (
@@ -237,6 +461,7 @@ export function ShopPanel({ coins, upgrades, pet, house, inClass, onBuy, onClose
               ["upgrade", "Yaxshilash"],
               ["look", "Uy ko'rinishi"],
               ["pet", "Uy hayvoni"],
+              ["wear", "👕 Kiyim"],
             ] as const
           ).map(([k, l]) => (
             <button key={k} onClick={() => setTab(k)} className={`rounded-lg border-2 px-3 py-1 text-sm font-bold ${tab === k ? "border-[#12302a] bg-[#e0a92e]" : "border-[#12302a]/25 bg-white"}`}>
@@ -246,6 +471,22 @@ export function ShopPanel({ coins, upgrades, pet, house, inClass, onBuy, onClose
         </div>
         <span className="rounded-lg border-2 border-[#12302a] bg-[#fff6dc] px-2 py-1 text-sm font-bold">🪙 {coins}</span>
       </div>
+      {tab === "wear" && (
+        <div className="rounded-xl border-2 border-[#12302a]/15 bg-white p-3 text-sm">
+          <p className="font-bold">Garderobda 40 dan ortiq kiyim va aksessuar</p>
+          <p className="mt-1 text-[#5b6e69]">Futbolka, ko'ylak, sviter, xudi, kurtka, maktab formasi, jinsi, yubka, qalpoq, ko'zoynak, sharf va boshqalar — bepul. Maxsus kiyimlar o'yin tangasiga:</p>
+          <ul className="mt-2 grid grid-cols-2 gap-1 text-xs">
+            <li>🧥 Chopon — 🪙60</li>
+            <li>⚽ Sport formasi — 🪙45</li>
+            <li>🎧 Quloqchin — 🪙50</li>
+            <li>🕶 Quyosh ko'zoynagi — 🪙40</li>
+            <li>🎩 Shlyapa — 🪙40</li>
+            <li>🥾 Etik — 🪙35</li>
+            <li>🎒 Ryukzak — 🪙30</li>
+          </ul>
+          <PixBtn tone="gold" className="mt-3 w-full" onClick={onWardrobe}>Garderobni ochish</PixBtn>
+        </div>
+      )}
       {tab === "place" && !inClass && <p className="mb-3 rounded-lg bg-[#fff6dc] p-2 text-xs">Hovli buyumlarini qo'yish uchun sinf ko'changizdagi uyingizga boring.</p>}
       <div className="grid gap-2 sm:grid-cols-2">
         {items.map((it) => {
@@ -398,11 +639,23 @@ export function TitlesPanel({ titles, myId, myClass, decrees, candidates, onDecr
   const energy = decrees.find((d) => d.kind === "energy" && (d.class_name ?? "").toUpperCase() === (myClass ?? "").toUpperCase());
   return (
     <Panel title="Unvonlar va saylov" onClose={onClose} wide>
+      <div className="mb-4 rounded-xl border-2 border-[#12302a]/15 bg-white p-3">
+        <p className="text-xs font-bold uppercase tracking-wider text-[#5b6e69]">📜 Bugungi farmonlar</p>
+        {decrees.length === 0 ? (
+          <p className="mt-1 text-sm text-[#5b6e69]">Bugun hali farmon chiqmagan.</p>
+        ) : (
+          <ul className="mt-1 space-y-1 text-sm">
+            {decrees.map((d) => (
+              <li key={d.id}>{d.scope === "school" ? "👑" : "🏛"} {d.text}</li>
+            ))}
+          </ul>
+        )}
+      </div>
       <div className="rounded-xl border-2 border-[#e0a92e] bg-gradient-to-b from-[#fff6dc] to-white p-3">
         <p className="text-xs font-bold uppercase tracking-wider text-[#9a6307]">Maktab Prezidenti · shu oy</p>
         {prez ? (
           <div className="mt-2 flex items-center gap-3">
-            <CharPreview avatar={prez.avatar ?? {}} sprite={prez.sprite} size={36} gold />
+            <CharPreview avatar={A.autoAvatar(prez.student_id, prez.avatar)} sprite={prez.sprite} size={36} gold />
             <div>
               <p className="font-display text-lg font-semibold">{prez.full_name}</p>
               <p className="text-xs text-[#5b6e69]">{prez.class_name} · {prez.xp} XP shu oy</p>
@@ -418,7 +671,7 @@ export function TitlesPanel({ titles, myId, myClass, decrees, candidates, onDecr
         {hokims.length === 0 && <p className="text-sm">Shu hafta hali XP to'plangan emas.</p>}
         {hokims.map((h) => (
           <div key={h.class_name} className="flex items-center gap-2 rounded-xl border-2 border-[#12302a]/15 bg-white p-2">
-            <CharPreview avatar={h.avatar ?? {}} sprite={h.sprite} size={22} gold />
+            <CharPreview avatar={A.autoAvatar(h.student_id, h.avatar)} sprite={h.sprite} size={22} gold />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">
                 {h.class_name}: {h.full_name}
@@ -431,6 +684,7 @@ export function TitlesPanel({ titles, myId, myClass, decrees, candidates, onDecr
         ))}
       </div>
       <p className="mt-2 text-xs text-[#5b6e69]">Hokim — har dushanbadan haftalik eng ko'p XP; Prezident — oylik. 2 marta qamalgan unvondan mahrum bo'ladi.</p>
+      <p className="mt-1 text-xs text-[#5b6e69]">👑 Prezident o'yinda toj, qizil plash va oltin lenta kiyadi; 🧢 hokim — o'zbek do'ppisi va yashil lenta; 👮 politsiya — furajka va nishon.</p>
       {energy && !amHokim && (
         <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[#e9f4ec] p-3 text-sm">
           <span>{energy.text}</span>
@@ -513,6 +767,7 @@ export function ChatBox({ rows, myId, muted, channel, setChannel, onSend, onRepo
   const [text, setText] = useState("");
   const [cool, setCool] = useState(0);
   const list = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [rows.length, channel]);
@@ -526,6 +781,7 @@ export function ChatBox({ rows, myId, muted, channel, setChannel, onSend, onRepo
     if (!t || cool > 0) return;
     if (await onSend(t)) setText("");
     setCool(3);
+    inputRef.current?.focus(); // telefonda klaviatura yopilib qolmasin
   };
   return (
     <div className={`flex min-h-0 flex-col ${compact ? "h-full" : "h-72"}`}>
@@ -561,9 +817,20 @@ export function ChatBox({ rows, myId, muted, channel, setChannel, onSend, onRepo
             send();
           }}
         >
-          <input value={text} onChange={(e) => setText(e.target.value.slice(0, 60))} maxLength={60} placeholder="Xabar (60 belgi)…" className="min-w-0 flex-1 rounded-md border-2 border-[#12302a]/30 bg-white px-2 py-1 text-sm outline-none focus:border-[#2f8f4e]" aria-label="Chat xabari" />
+          <input
+            ref={inputRef}
+            value={text}
+            onChange={(e) => setText(e.target.value.slice(0, 60))}
+            maxLength={60}
+            placeholder="Xabar (60 belgi)…"
+            enterKeyHint="send"
+            autoComplete="off"
+            autoCorrect="off"
+            className="min-w-0 flex-1 rounded-md border-2 border-[#12302a]/30 bg-white px-2 py-1.5 text-base outline-none focus:border-[#2f8f4e] sm:py-1 sm:text-sm"
+            aria-label="Chat xabari"
+          />
           <span className="self-center text-[10px] tabular-nums text-[#5b6e69]">{60 - text.length}</span>
-          <button disabled={cool > 0 || !text.trim()} className="pixel-btn bg-[#2f8f4e] px-2 text-white" aria-label="Yuborish">
+          <button disabled={cool > 0 || !text.trim()} onPointerDown={(e) => e.preventDefault()} className="pixel-btn bg-[#2f8f4e] px-3 text-white" aria-label="Yuborish">
             {cool > 0 ? cool : <Send size={14} />}
           </button>
         </form>
@@ -606,7 +873,7 @@ export function Tutorial({ progress, onDone, onFocusHome }: { progress: { moved:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldAdvance, i]);
   return (
-    <div className="pointer-events-none absolute inset-x-2 top-[12.5rem] z-20 flex justify-center sm:bottom-6 sm:top-auto">
+    <div className="pointer-events-none absolute inset-x-2 bottom-[13rem] z-20 flex justify-center sm:bottom-6">
       <div className="pixel-panel pointer-events-auto flex max-w-lg items-start gap-3 rounded-2xl p-3">
         <Image src={timoImg} alt="Timo" width={56} height={56} className="h-14 w-14 shrink-0" />
         <div className="min-w-0">
@@ -640,7 +907,7 @@ export function HouseCard({ r, mine, onClose, onShop, onAvatar }: { r: Resident;
   return (
     <Panel title={mine ? "Uyim" : `${(r.name ?? "").split(" ")[0]}ning uyi`} onClose={onClose}>
       <div className="flex items-center gap-3">
-        <CharPreview avatar={r.avatar} sprite={r.sprite} size={40} />
+        <CharPreview avatar={A.autoAvatar(r.id, r.avatar)} sprite={r.sprite} size={40} />
         <div>
           <p className="font-display text-lg font-semibold">{r.name}</p>
           <p className="text-sm text-[#5b6e69]">

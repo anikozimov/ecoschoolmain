@@ -3,9 +3,10 @@
  * PIXEL OLAMI — tarmoq: server funksiyalari (RPC) va jonli xonalar (Supabase Realtime).
  * Harakat faqat yurganda ~5 marta/soniya yuboriladi; qolgani — server funksiyalari.
  */
+import type { Avatar } from "./art";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type PeerInfo = { id: string; name: string; avatar: Record<string, number>; sprite: string | null; police: boolean };
+export type PeerInfo = { id: string; name: string; avatar: Avatar; sprite: string | null; police: boolean };
 export type PosMsg = { id: string; x: number; y: number; d: number; m: boolean };
 export type FxMsg = { id: string; k: string; tx?: number; ty?: number; owner?: string };
 export type ChatRow = { id: number; room: string; author: string; author_name: string | null; text: string; created_at: string; hidden?: boolean; reports?: number };

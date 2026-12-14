@@ -2,16 +2,13 @@ import { Emblem } from "./Emblem";
 
 export const NAV = [
   { href: "/challenges", label: "Challenge'lar", icon: "🎯" },
-  { href: "/timo", label: "Timo bog‘i", icon: "🐢" },
+  { href: "/game", label: "Timo · Pixel Olami", icon: "🐢" },
   { href: "/recycling", label: "Recycling", icon: "♻️" },
   { href: "/research", label: "Tadqiqotlar", icon: "📚" },
   { href: "/leaderboard", label: "Reyting", icon: "🏆" },
-  { href: "/league", label: "Eco Liga", icon: "🏅" },
   { href: "/shop", label: "EcoShop", icon: "🛍️" },
   { href: "/impact", label: "Natijalar", icon: "🌍" },
-  { href: "/green-flag", label: "Green Flag", icon: "🏳️" },
   { href: "/calendar", label: "Taqvim", icon: "📅" },
-  { href: "/volunteer", label: "Volontyorlar", icon: "🤝" },
   { href: "/mentors", label: "Mentorlar", icon: "🎓" },
 ];
 

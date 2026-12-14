@@ -4,21 +4,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Award, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crown, Home, MessageCircle, Shield, ShoppingBag, Sparkles, User as UserIcon, Map as MapIcon } from "lucide-react";
+import { Award, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crown, Home, MessageCircle, Shield, ShoppingBag, Sparkles, User as UserIcon, Map as MapIcon, ZoomIn, ZoomOut, Volume2, VolumeX } from "lucide-react";
 import timoImg from "@/public/timo-sm.webp";
 import { createClient } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { Game } from "@/lib/pixel/engine";
 import { buildClassWorld, buildSchoolWorld, CROPS, cropStage, level, type Resident, type Spot, type Title, type World } from "@/lib/pixel/world";
 import { call, deviceId, Room, roomOf, type ChatRow } from "@/lib/pixel/net";
-import type { Avatar } from "@/lib/pixel/art";
+import { autoAvatar, crop as cropArt, type Avatar } from "@/lib/pixel/art";
+import { isMuted, setMuted, sfx, unlock } from "@/lib/pixel/sfx";
 import { confetti } from "@/components/effects";
 import { LoginRequired } from "@/components/ui";
 import { AvatarPanel, ChatBox, CropIcon, HouseCard, LawsPanel, Panel, PixBtn, PolicePanel, SeedPanel, ShopPanel, TitlesPanel, Tutorial, type Violation } from "./Panels";
 
 type MeState = {
   id: string; name: string | null; class: string | null; school: number | null; role: string;
-  avatar: Avatar; sprite: string | null; sprite_status: string; house: { roof: string; wall: string }; pet: string | null; upgrades: string[];
+  avatar: Avatar; sprite: string | null; sprite_status: string; house: { roof: string; wall: string }; pet: string | null; upgrades: string[]; wardrobe?: string[];
   coins: number; xp: number; energy: number; energy_max: number; day_xp: number; day_coins: number; golden: number; carrying: number;
   muted_until: string | null; jail_until: string | null; police: boolean; tutorial: boolean; decreed_today: boolean | null; rewards: number;
 };
@@ -31,6 +32,10 @@ type PanelState =
 type Toast = { id: number; text: string; tone: "ok" | "bad" | "info" };
 
 const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" }) : "");
+const dayIcon = (offset: number, now: number) => {
+  const h = new Date((now || Date.now()) + offset + 5 * 3600_000).getUTCHours();
+  return h >= 7 && h < 18 ? "☀️" : h >= 18 && h < 20 ? "🌇" : h >= 6 && h < 7 ? "🌅" : "🌙";
+};
 const tashkentClock = (offset: number) => {
   const d = new Date(Date.now() + offset + 5 * 3600_000);
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
@@ -64,6 +69,20 @@ export default function PixelGame() {
   const [violations, setViolations] = useState<Violation[]>([]);
   const [titles, setTitles] = useState<Title[]>([]);
   const breakRef = useRef(false);
+  const [chatMin, setChatMin] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem("pixel-chat-min") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("pixel-chat-min", chatMin ? "1" : "0");
+    } catch {
+      /* e'tiborsiz */
+    }
+  }, [chatMin]);
   const [clock, setClock] = useState("");
   const [offset, setOffset] = useState(0);
   const [nowMs, setNowMs] = useState(0);
@@ -79,6 +98,7 @@ export default function PixelGame() {
   const mutedLabel = me?.muted_until && nowMs > 0 && Date.parse(me.muted_until) > nowMs + offset ? fmtTime(me.muted_until) : null;
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
+    if (tone === "bad") sfx.error();
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, text, tone }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "bad" ? 4500 : 3000);
@@ -89,7 +109,13 @@ export default function PixelGame() {
     try {
       const s = await call<GState>(sb, "game_state");
       const first = !stRef.current;
+      const prevLv = stRef.current ? level(stRef.current.me.xp).lv : 0;
       stRef.current = s;
+      const newLv = level(s.me.xp).lv;
+      if (!first && newLv > prevLv) {
+        gameRef.current?.celebrate(`${newLv}-daraja!`);
+        toast(`Tabriklaymiz! Siz ${newLv}-darajaga chiqdingiz 🎉`, "ok");
+      }
       setSt(s);
       setNowMs(Date.now());
       if (first && !s.me.tutorial && !sessionStorage.getItem("pixel-tut-skip")) setTut(true);
@@ -102,7 +128,7 @@ export default function PixelGame() {
       if (!stRef.current) setFatal((e as Error).message);
       return null;
     }
-  }, [sb]);
+  }, [sb, toast]);
 
   useEffect(() => {
     if (!user) return;
@@ -126,6 +152,10 @@ export default function PixelGame() {
       },
       onTapPeer: (id) => setPanel({ k: "peer", id, person: people.current.get(id) ?? null }),
       onPlace: (dx, dy) => handlers.current.place?.(dx, dy),
+      onEffect: (k, d) => {
+        const s = stRef.current;
+        if (s) roomRef.current?.fx({ id: s.me.id, k, tx: d });
+      },
     });
     g.setServerTime(st.server_now);
     g.setQuiet(st.quiet);
@@ -248,6 +278,7 @@ export default function PixelGame() {
         onFx: (m) => {
           const w = worldRef.current;
           if (m.k === "emote") return gameRef.current?.emote(m.id);
+          if (m.k === "trip") return gameRef.current?.peerTrip(m.id, typeof m.tx === "number" ? m.tx : undefined);
           if (m.k === "farm" && typeof m.tx === "number" && typeof m.ty === "number") gameRef.current?.fx(m.owner === s.me.id ? "heart" : "water", m.tx, m.ty);
           if (w) scheduleWorld();
         },
@@ -263,7 +294,10 @@ export default function PixelGame() {
         onChat: (row) => {
           if (!alive || row.hidden) return;
           setChat((c) => (c[rk].some((r) => r.id === row.id) ? c : { ...c, [rk]: [...c[rk].slice(-60), row] }));
-          if (row.author !== s.me.id) gameRef.current?.say(row.author, row.text);
+          if (row.author !== s.me.id) {
+            gameRef.current?.say(row.author, row.text);
+            sfx.chat();
+          }
         },
         onEvent: (ev) => {
           toast(ev.text ?? "Yangi hodisa!", "info");
@@ -289,6 +323,26 @@ export default function PixelGame() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic, !!st]);
 
+
+  // Unvon egalarining maxsus kiyimi uchun
+  const loadTitles = useCallback(async () => {
+    try {
+      const t = await call<Title[]>(sb, "game_titles", {});
+      setTitles(t ?? []);
+      gameRef.current?.setTitles(t ?? []);
+    } catch {
+      /* keyinroq */
+    }
+  }, [sb]);
+  useEffect(() => {
+    if (!st) return;
+    const t0 = setTimeout(loadTitles, 0);
+    const t = setInterval(loadTitles, 120_000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(t);
+    };
+  }, [!!st, loadTitles]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Davriy yangilash, yurak urishi
   useEffect(() => {
@@ -346,6 +400,18 @@ export default function PixelGame() {
   }, [jailed, me?.jail_until, offset, loadState]);
 
 
+  // Ovoz: brauzer faqat birinchi bosishdan keyin ruxsat beradi
+  const [muted, setMutedState] = useState(() => isMuted());
+  useEffect(() => {
+    const on = () => unlock();
+    window.addEventListener("pointerdown", on);
+    window.addEventListener("keydown", on);
+    return () => {
+      window.removeEventListener("pointerdown", on);
+      window.removeEventListener("keydown", on);
+    };
+  }, []);
+
   // Sahifa aylantirishni to'xtatish (o'yin butun ekranda)
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -395,7 +461,13 @@ export default function PixelGame() {
     (p: PanelState) => {
       setPanel(p);
       if (p.k === "police") loadViolations();
-      if (p.k === "titles") call<Title[]>(sb, "game_titles", {}).then(setTitles).catch((e) => toast(e.message, "bad"));
+      if (p.k === "titles")
+        call<Title[]>(sb, "game_titles", {})
+          .then((t) => {
+            setTitles(t);
+            gameRef.current?.setTitles(t);
+          })
+          .catch((e) => toast(e.message, "bad"));
     },
     [loadViolations, sb, toast]
   );
@@ -418,6 +490,8 @@ export default function PixelGame() {
       if (mine && stage === 3)
         return run<any>("game_harvest", { p_slot: slot }, (r) => {
           gameRef.current?.fx("harvest", cell.tx, cell.ty, `+${r.xp} XP  +${r.coins}🪙`);
+          gameRef.current?.pop(cropArt(r.crop, 3, !!p.golden), cell.tx, cell.ty);
+          sfx.harvest();
           if (r.rotation) toast("Almashlab ekish bonusi: +25% XP 🌱", "ok");
           if (r.capped) toast("Bugungi o'yin chegarasiga yetdingiz. Haqiqiy eko-vazifalar chegarasiz! 🌍", "info");
           farmFx(owner, cell.tx, cell.ty);
@@ -426,6 +500,7 @@ export default function PixelGame() {
       if (p.crop && !p.watered && stage < 3)
         return run<any>("game_water", { p_owner: owner, p_slot: slot, p_device: deviceId() }, () => {
           gameRef.current?.fx("water", cell.tx, cell.ty, mine ? "Sug'orildi" : "+15 XP 🤝");
+          sfx.water();
           farmFx(owner, cell.tx, cell.ty);
           loadWorld();
         });
@@ -463,10 +538,12 @@ export default function PixelGame() {
           if (s.me.carrying < 1) return toast("Qutiga tashlash uchun avval maydondan chiqindi yig'ing ♻️", "info");
           return run<any>("game_deposit_trash", undefined, (r) => {
             gameRef.current?.fx("spark", sp.tx, sp.ty, `+${r.xp} XP ♻️`);
+            sfx.coin();
           });
         case "trash":
           return run<any>("game_pick_trash", { p_spot: Number(sp.data?.spot) }, (r) => {
             gameRef.current?.fx("spark", sp.tx, sp.ty, `Qo'lda: ${r.carrying}/3`);
+            sfx.pop();
             roomRef.current?.fx({ id: s.me.id, k: "trash" });
             loadWorld();
           });
@@ -493,6 +570,7 @@ export default function PixelGame() {
       const item = placing;
       run("game_buy", { p_item: item, p_dx: dx, p_dy: dy }, () => {
         toast("Hovlingizga qo'yildi! 🏡", "ok");
+        sfx.buy();
         setPlacing(null);
         gameRef.current?.setPlacing(false);
         loadWorld();
@@ -544,6 +622,7 @@ export default function PixelGame() {
     }
     const lot = worldRef.current?.lots.find((l) => l.owner === s.me.id);
     if (lot) gameRef.current?.walkTo(lot.door.tx, lot.door.ty + 1);
+    else toast("Uylar faqat o'quvchilarga beriladi — siz bu yerda mehmonsiz 🙂", "info");
   }, [roomKind, toast]);
 
   const focusHome = useCallback(() => {
@@ -571,11 +650,34 @@ export default function PixelGame() {
       </div>
     );
 
+  if (st && !st.me.school)
+    return (
+      <div className="container-page py-10">
+        <div className="card mx-auto max-w-lg p-6 text-center">
+          <Image src={timoImg} alt="" width={72} height={72} className="mx-auto" />
+          <h1 className="mt-3 text-xl font-semibold">Profilingizda maktab ko'rsatilmagan</h1>
+          <p className="mt-2 text-sm text-muted">Pixel Olami maktab va sinf bo'yicha ishlaydi. Admin "Foydalanuvchilar" bo'limida maktabingizni belgilasa, o'yin ochiladi.</p>
+          <Link href="/profile" className="btn btn-primary mt-4">Profilim</Link>
+        </div>
+      </div>
+    );
+
   const lv = level(me?.xp ?? 0);
   const energyPct = me ? Math.round((me.energy / Math.max(1, me.energy_max)) * 100) : 0;
   const rain = (wd?.events ?? []).some((e: any) => e.kind === "rain");
   const nearLabel: Record<string, string> = {
     plot: "Paykal", house: "Uy", board: "Farmonlar", bin: "Axlat qutisi", trash: "Chiqindini olish", market: "Eko-bozor", school: "Maktab", greenhouse: "Issiqxona", police: "Politsiya", jail: "Qamoqxona", laws: "Qonunlar",
+  };
+  const nearText = (sp: Spot) => {
+    if (sp.kind !== "plot") return nearLabel[sp.kind] ?? "Ko'rish";
+    const owner = String(sp.data?.owner), mine = owner === me?.id;
+    const pl = (wd?.residents as Resident[] | undefined)?.find((r) => r.id === owner)?.plots?.find((q) => q.slot === Number(sp.data?.slot));
+    const stg = pl ? cropStage(pl, (nowMs || 0) + offset) : -1;
+    const ps = !pl?.crop ? "empty" : stg === 3 ? "ready" : pl.watered || rain ? "grow" : "water";
+    if (ps === "ready") return mine ? "🧺 Hosilni yig'ish" : "Pishgan hosil";
+    if (ps === "water") return mine ? "💧 Sug'orish" : "💧 Sug'orish (+15 XP)";
+    if (ps === "empty") return mine ? "🌱 Ekish" : "Bo'sh paykal";
+    return "O'smoqda…";
   };
   const decrees: any[] = wd?.decrees ?? [];
   const residents: Resident[] = wd?.residents ?? [];
@@ -626,7 +728,7 @@ export default function PixelGame() {
               <span>{roomKind === "class" ? `🏘 ${me.class ?? ""} ko'chasi` : "🏫 Maktab maydoni"}</span>
               <span className="text-[#5b6e69]">·</span>
               <span title="Toshkent vaqti">{clock || tashkentClock(offset)}</span>
-              <span title={rain ? "Yomg'ir" : "Ochiq havo"}>{rain ? "🌧" : st?.quiet ? "🌙" : "☀️"}</span>
+              <span title={rain ? "Yomg'ir" : "Ob-havo"}>{rain ? "🌧" : dayIcon(offset, nowMs)}</span>
               <span className="text-[#5b6e69]" title="Onlayn">👥{onlineN || 1}</span>
               {conn && conn !== "SUBSCRIBED" && <span className="text-[11px] text-[#c8402a]" title={conn}>● aloqa…</span>}
             </div>
@@ -639,7 +741,7 @@ export default function PixelGame() {
           </div>
 
           {/* TUGMALAR */}
-          <div className="absolute right-2 top-[12.5rem] z-10 flex flex-col gap-1.5 sm:top-16">
+          <div className="absolute right-2 top-[12.5rem] z-10 grid grid-flow-row grid-cols-2 gap-1.5 sm:top-16 sm:flex sm:flex-col">
             {(
               [
                 ["chat", MessageCircle, "Chat", false],
@@ -660,6 +762,30 @@ export default function PixelGame() {
                 <Shield size={18} />
               </button>
             )}
+            <button onClick={() => gameRef.current?.zoomBy(1)} className="hud-btn" title="Yaqinlashtirish (+ yoki g'ildirak)" aria-label="Yaqinlashtirish">
+              <ZoomIn size={18} />
+            </button>
+            <button onClick={() => gameRef.current?.zoomBy(-1)} className="hud-btn" title="Uzoqlashtirish (− yoki g'ildirak)" aria-label="Uzoqlashtirish">
+              <ZoomOut size={18} />
+            </button>
+            <button
+              onClick={() => {
+                setMuted(!muted);
+                setMutedState(!muted);
+                if (muted) {
+                  unlock();
+                  setTimeout(() => sfx.pop(), 50);
+                }
+              }}
+              className="hud-btn"
+              title={muted ? "Ovozni yoqish" : "Ovozni o'chirish"}
+              aria-label={muted ? "Ovozni yoqish" : "Ovozni o'chirish"}
+            >
+              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+            <Link href="/timo" className="hud-btn" title="Timo bog'i" aria-label="Timo bog'i">
+              🐢
+            </Link>
             <button onClick={goHome} className="hud-btn" title="Uyim" aria-label="Uyim">
               <Home size={18} />
             </button>
@@ -669,14 +795,23 @@ export default function PixelGame() {
           </div>
 
           {/* KOMPYUTER: CHAT */}
-          <div className="pixel-panel absolute bottom-3 left-3 z-10 hidden w-80 overflow-hidden rounded-xl lg:block">
+          {chatMin ? (
+            <button onClick={() => setChatMin(false)} className="pixel-btn absolute bottom-3 left-3 z-10 hidden bg-[#f6efd9] lg:inline-flex" aria-label="Chatni ochish">
+              <MessageCircle size={16} /> Chat
+            </button>
+          ) : (
+          <div className="pixel-panel absolute bottom-3 left-3 z-10 hidden w-80 rounded-xl lg:block">
+            <button onClick={() => setChatMin(true)} className="absolute -top-0 right-1 z-10 grid h-5 w-7 -translate-y-1/2 place-items-center rounded-md border-2 border-[#12302a] bg-white text-xs font-bold" aria-label="Chatni yig'ish" title="Yig'ish">
+              –
+            </button>
             <ChatBox rows={chat[chatCh]} myId={me.id} muted={mutedLabel} channel={chatCh} setChannel={(c) => { setChatCh(c); loadChat(c); }} onSend={sendChat} onReport={report} />
           </div>
+          )}
 
           {/* YAQIN NUQTA */}
           {near && !panel && (
             <button onClick={() => interact(near)} className="pixel-btn absolute bottom-40 left-1/2 z-10 -translate-x-1/2 bg-[#c8f56f] text-[#12302a] lg:bottom-6">
-              {nearLabel[near.kind] ?? "Ko'rish"} <span className="ml-1 hidden rounded bg-[#12302a]/15 px-1 text-[10px] sm:inline">E</span>
+              {nearText(near)} <span className="ml-1 hidden rounded bg-[#12302a]/15 px-1 text-[10px] sm:inline">E</span>
             </button>
           )}
 
@@ -719,7 +854,7 @@ export default function PixelGame() {
           </button>
 
           {/* BANNERLAR */}
-          <div className="pointer-events-none absolute inset-x-0 top-[12.5rem] z-20 flex flex-col items-center gap-1.5 px-14 sm:top-16">
+          <div className="pointer-events-none absolute inset-x-0 top-[12.5rem] z-20 flex flex-col items-center gap-1.5 pl-3 pr-28 sm:top-16 sm:px-14">
             {toasts.map((t) => (
               <div key={t.id} className={`pixel-panel max-w-md rounded-xl px-3 py-2 text-center text-sm font-semibold ${t.tone === "bad" ? "!bg-[#fde3dc]" : t.tone === "ok" ? "!bg-[#e2f5d8]" : ""}`} role="status">
                 {t.text}
@@ -764,6 +899,7 @@ export default function PixelGame() {
                 const cell = worldRef.current?.lots.find((l) => l.owner === me.id)?.plots.find((p) => p.slot === slot);
                 run<any>("game_plant", { p_slot: slot, p_crop: crop, p_golden: golden }, (r) => {
                   if (cell) gameRef.current?.fx("plant", cell.tx, cell.ty, r?.watered ? "Ekildi · avto-sug'orildi" : "Ekildi 🌱");
+                  sfx.plant();
                   setTutProg((p) => ({ ...p, planted: true }));
                   if (cell) farmFx(me.id, cell.tx, cell.ty);
                   loadWorld();
@@ -779,6 +915,7 @@ export default function PixelGame() {
               house={me.house}
               inClass={roomKind === "class" && hasLot}
               onClose={() => setPanel(null)}
+              onWardrobe={() => setPanel({ k: "avatar" })}
               onBuy={(key, cat) => {
                 if (cat === "place") {
                   setPanel(null);
@@ -790,6 +927,7 @@ export default function PixelGame() {
                 }
                 run("game_buy", { p_item: key }, () => {
                   toast("Xarid qilindi! ✨", "ok");
+                  sfx.buy();
                   confetti({ count: 40 });
                   loadWorld();
                 });
@@ -798,9 +936,23 @@ export default function PixelGame() {
           )}
           {panel?.k === "avatar" && (
             <AvatarPanel
-              initial={me.avatar}
+              initial={autoAvatar(me.id, me.avatar)}
               sprite={me.sprite}
               status={me.sprite_status}
+              wardrobe={me.wardrobe ?? []}
+              coins={me.coins}
+              onBuy={async (key) => {
+                try {
+                  await call(sb, "game_buy", { p_item: key });
+                  sfx.buy();
+                  toast("Garderobingizga qo'shildi! 👕", "ok");
+                  await loadState();
+                  return true;
+                } catch (e) {
+                  toast((e as Error).message, "bad");
+                  return false;
+                }
+              }}
               onClose={() => setPanel(null)}
               onSave={async (av, sprite) => {
                 const r = await call<any>(sb, "game_set_avatar", { p_avatar: av, p_sprite: sprite });
@@ -850,6 +1002,7 @@ export default function PixelGame() {
                       onClick={() =>
                         run<any>("game_claim_rewards", undefined, (r) => {
                           confetti({ count: 80 });
+                          sfx.reward();
                           toast(`+${r.xp} XP, +${r.coins} tanga, +${r.energy} energiya, 🌟${r.golden}`, "ok");
                           setPanel(null);
                         })
@@ -914,7 +1067,7 @@ export default function PixelGame() {
             </Panel>
           )}
           {panel?.k === "chat" && (
-            <Panel title="Chat" onClose={() => setPanel(null)}>
+            <Panel title="Chat" onClose={() => setPanel(null)} top>
               <ChatBox rows={chat[chatCh]} myId={me.id} muted={mutedLabel} channel={chatCh} setChannel={(c) => { setChatCh(c); loadChat(c); }} onSend={sendChat} onReport={report} />
             </Panel>
           )}

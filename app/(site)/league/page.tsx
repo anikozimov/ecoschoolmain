@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase";
 import { MONTHS, formatNumber, useSession } from "@/lib/session";
 import { monthInputValue } from "@/lib/eco";
 import { Alert, EmptyState, LoginRequired, PageHero, Skeleton, Tabs } from "@/components/ui";
+import { LeaderboardSwitch } from "@/components/Podium";
 
 type Row = { class_name: string; students: number; points: number; per_student: number; recycling_kg: number; challenges: number; research: number };
 type Mode = "total" | "fair";
@@ -65,7 +66,7 @@ export default function LeaguePage() {
   return (
     <>
       <PageHero
-        eyebrow="Eco League"
+        eyebrow="Reyting · Eco Liga"
         tone="sky"
         title={
           <>
@@ -74,7 +75,9 @@ export default function LeaguePage() {
         }
         text="Har oy yangi mavsum. Challenge, tadqiqot va recycling ballari sinfga qo‘shiladi. Oy yakunida g‘oliblar maktab yig‘ilishida e’lon qilinadi."
         emoji="🏆"
-      />
+      >
+        <LeaderboardSwitch active="league" />
+      </PageHero>
 
       <div className="container-page pb-20">
         {!sessionLoading && !user ? (

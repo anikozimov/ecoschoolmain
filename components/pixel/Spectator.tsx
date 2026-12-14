@@ -79,7 +79,7 @@ export default function Spectator({ sb, room, onStatus }: { sb: SupabaseClient; 
   return (
     <div className="relative h-[420px] overflow-hidden rounded-2xl border border-line bg-[#2f6b3a]">
       <canvas ref={ref} className="absolute inset-0 h-full w-full cursor-grab touch-none" style={{ imageRendering: "pixelated" }} aria-label="Jonli kuzatuv" />
-      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white">👁 Ko‘rinmas kuzatuv · surib ko‘ring</span>
+      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white">👁 Ko‘rinmas kuzatuv · surib ko‘ring · g‘ildirak — yaqinlashtirish</span>
       {err && <p className="absolute inset-x-3 bottom-3 rounded-lg bg-white/90 p-2 text-sm text-coral-500">{err}</p>}
     </div>
   );

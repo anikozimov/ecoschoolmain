@@ -51,7 +51,7 @@ const S: { players: Map<string, P>; me: any; chat: any[]; violations: any[]; jai
 
 function init() {
   if (S.me) return;
-  S.me = { coins: 140, xp: 640, day_xp: 12, day_coins: 6, energy_used: 8, bonus: 0, golden: 1, carrying: 0, upgrades: [] as string[], tutorial: false, last_decree: null as string | null, chat_at: 0 };
+  S.me = { coins: 140, xp: 640, day_xp: 12, day_coins: 6, energy_used: 8, bonus: 0, golden: 1, carrying: 0, upgrades: [] as string[], wardrobe: [] as string[], tutorial: false, last_decree: null as string | null, chat_at: 0 };
   S.players.set(UID, { id: UID, name: "Dilnoza Rahimova", class: CLASS, avatar: { base: 1, skin: 0, hair: 1, shirt: 0, pants: 3 }, sprite: null, sprite_status: "none", house: { roof: "green", wall: "cream" }, pet: "mushuk", placed: [{ id: 1, item: "gul_tuvak", dx: 0, dy: 0 }, { id: 2, item: "chiroq", dx: 4, dy: 0 }], plots: plotsFor(3), police: false, jail_until: null, muted_until: null, xp: 640, online: true });
   NAMES.forEach((n, i) => {
     const id = `bot-${i}`;
@@ -145,7 +145,7 @@ export const demoGameRpc: Record<string, (p: any) => any> = {
     return {
       me: {
         id: UID, name: m.name, class: CLASS, school: SCHOOL, role: "admin", avatar: m.avatar, sprite: m.sprite, sprite_status: m.sprite_status, house: m.house, pet: m.pet,
-        upgrades: S.me.upgrades, coins: S.me.coins, xp: S.me.xp, energy: energyLeft(), energy_max: 50 + S.me.bonus, day_xp: S.me.day_xp, day_coins: S.me.day_coins,
+        upgrades: S.me.upgrades, wardrobe: S.me.wardrobe, coins: S.me.coins, xp: S.me.xp, energy: energyLeft(), energy_max: 50 + S.me.bonus, day_xp: S.me.day_xp, day_coins: S.me.day_coins,
         golden: S.me.golden, carrying: S.me.carrying, muted_until: m.muted_until, jail_until: m.jail_until, police: m.police, tutorial: S.me.tutorial,
         decreed_today: !!S.me.last_decree, rewards: S.rewards,
       },
@@ -218,6 +218,7 @@ export const demoGameRpc: Record<string, (p: any) => any> = {
     const SHOPP: Record<string, [string, number]> = {
       ahlat_paqir: ["place", 20], qush_uychasi: ["place", 35], gul_tuvak: ["place", 12], skameyka: ["place", 25], chiroq: ["place", 30], nihol: ["place", 15],
       kompost: ["upgrade", 120], quyosh: ["upgrade", 150], pet_mushuk: ["pet", 80], pet_kuchuk: ["pet", 80], pet_tipratikan: ["pet", 120],
+      w_top6: ["wear", 60], w_top7: ["wear", 45], w_shoes2: ["wear", 35], w_hat2: ["wear", 40], w_quyosh: ["wear", 40], w_quloqchin: ["wear", 50], w_ryukzak: ["wear", 30],
     };
     const [cat, price] = SHOPP[p_item] ?? (p_item.startsWith("roof_") ? ["roof", 20] : p_item.startsWith("wall_") ? ["wall", 20] : [null, 0]);
     if (!cat) throw new Error("Bunday mahsulot yo'q");
@@ -229,6 +230,9 @@ export const demoGameRpc: Record<string, (p: any) => any> = {
     } else if (cat === "upgrade") {
       if (S.me.upgrades.includes(p_item)) throw new Error("Bu yaxshilash allaqachon bor");
       S.me.upgrades.push(p_item);
+    } else if (cat === "wear") {
+      if (S.me.wardrobe.includes(p_item)) throw new Error("Bu kiyim allaqachon garderobingizda");
+      S.me.wardrobe.push(p_item);
     } else if (cat === "roof") m.house = { ...m.house, roof: p_item.slice(5) };
     else if (cat === "wall") m.house = { ...m.house, wall: p_item.slice(5) };
     else m.pet = p_item.slice(4);
@@ -237,6 +241,9 @@ export const demoGameRpc: Record<string, (p: any) => any> = {
   },
   game_set_avatar: ({ p_avatar, p_sprite }) => {
     const m = me();
+    const a = p_avatar ?? {};
+    const need = [a.top === 6 && "w_top6", a.top === 7 && "w_top7", a.shoes === 2 && "w_shoes2", a.hat === 2 && "w_hat2", ...(a.acc ?? []).filter((x: string) => ["quyosh", "quloqchin", "ryukzak"].includes(x)).map((x: string) => "w_" + x)].filter(Boolean);
+    if (need.some((k) => !S.me.wardrobe.includes(k))) throw new Error("Bu kiyim sizda yo'q — avval Eko-bozordan oling");
     m.avatar = p_avatar;
     if (p_sprite) {
       m.sprite = p_sprite;

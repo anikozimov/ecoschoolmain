@@ -3,6 +3,7 @@
  * maktab maydoni (bog', issiqxona, ko'l, bozor, politsiya, maydon).
  * Toʻqnashuv (solid) to'ri va A* yo'l topish shu yerda.
  */
+import type { Avatar } from "./art";
 import { hash } from "./art";
 
 export const G = { grass: 0, path: 1, stone: 2, water: 3, bridge: 4, flowers: 5, soil: 6, sand: 7 } as const;
@@ -10,10 +11,10 @@ export const G = { grass: 0, path: 1, stone: 2, water: 3, bridge: 4, flowers: 5,
 export type Plot = { slot: number; crop: string | null; golden: boolean; planted_at: string | null; ready_at: string | null; watered: boolean; last_crop?: string | null };
 export type Placed = { id: number; item: string; dx: number; dy: number };
 export type Resident = {
-  id: string; name: string | null; avatar: Record<string, number>; sprite: string | null;
+  id: string; name: string | null; avatar: Avatar; sprite: string | null;
   house: { roof: string; wall: string }; pet: string | null; jailed: boolean; police: boolean; plots: Plot[]; placed: Placed[];
 };
-export type Title = { kind: string; class_name: string | null; student_id: string; full_name: string | null; xp: number; avatar: Record<string, number> | null; sprite: string | null; impeached_name: string | null };
+export type Title = { kind: string; class_name: string | null; student_id: string; full_name: string | null; xp: number; avatar: Avatar | null; sprite: string | null; impeached_name: string | null };
 
 export type Obj = { kind: string; x: number; y: number; data?: Record<string, unknown> };
 export type Spot = { kind: string; tx: number; ty: number; data?: Record<string, unknown> };

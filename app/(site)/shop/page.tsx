@@ -19,7 +19,8 @@ const ORDER_STATUS: Record<Order["status"], { label: string; cls: string }> = {
 };
 
 export default function ShopPage() {
-  const { user, profile, loading: sessionLoading } = useSession();
+  const { user, profile, isAdmin, loading: sessionLoading } = useSession();
+  const [filter, setFilter] = useState<"all" | "afford">("all");
   const [supabase] = useState(() => createClient());
   const [items, setItems] = useState<Item[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -69,7 +70,23 @@ export default function ShopPage() {
     load();
   }
 
+  // Oxirgi kirishdan beri topshirilgan buyurtmalar — xursandchilik xabari
+  useEffect(() => {
+    if (!user || !orders.length) return;
+    try {
+      const key = `eco-shop-seen-${user.id}`;
+      const seen = new Set<number>(JSON.parse(localStorage.getItem(key) || "[]"));
+      const fresh = orders.filter((o) => o.status === "delivered" && !seen.has(o.id));
+      if (fresh.length && seen.size) setMessage({ text: `🎉 “${fresh[0].item_title}” sizga topshirildi!`, error: false });
+      localStorage.setItem(key, JSON.stringify(orders.filter((o) => o.status === "delivered").map((o) => o.id)));
+    } catch {
+      /* e'tiborsiz */
+    }
+  }, [orders, user]);
+
   const xp = wallet?.xp ?? profile?.points ?? 0;
+  const balance = wallet?.balance ?? 0;
+  const shown = filter === "afford" ? items.filter((it) => it.price <= balance && !(it.stock !== null && it.stock <= 0)) : items;
   const lvl = levelOf(xp);
 
   return (
@@ -112,6 +129,16 @@ export default function ShopPage() {
               </div>
             </div>
 
+            <details className="card mt-4 p-4 text-sm">
+              <summary className="cursor-pointer font-bold">Do‘kon qanday ishlaydi? (XP, EcoCoin va o‘yin tangasi farqi)</summary>
+              <ol className="mt-3 space-y-1.5 text-muted">
+                <li><b className="text-ink">1. XP</b> — darajangiz. Hech qachon kamaymaydi.</li>
+                <li><b className="text-ink">2. EcoCoin</b> — shu do‘kon puli. Har bir tasdiqlangan ball = 1 EcoCoin. Sarflasangiz XP kamaymaydi.</li>
+                <li><b className="text-ink">3. O‘yin tangasi</b> — faqat Pixel Olami ichida (urug‘, kiyim, uy bezaklari). Bu do‘konga aloqasi yo‘q.</li>
+                <li><b className="text-ink">Buyurtma:</b> “Olish” → “Kutilmoqda” → Eco Team mukofotni qo‘lingizga beradi → “Topshirildi”. Agar topshirib bo‘lmasa — “Rad etildi” va EcoCoin to‘liq qaytadi.</li>
+              </ol>
+            </details>
+
             {message && (
               <div className="mt-5">
                 <Alert tone={message.error ? "error" : "success"} onClose={() => setMessage(null)}>{message.text}</Alert>
@@ -123,13 +150,36 @@ export default function ShopPage() {
               </div>
             )}
 
-            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {items.length > 0 && (
+              <div className="mt-8 flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ["all", `Hammasi (${items.length})`],
+                    ["afford", `Olishim mumkin (${items.filter((it) => it.price <= balance && !(it.stock !== null && it.stock <= 0)).length})`],
+                  ] as const
+                ).map(([k, l]) => (
+                  <button key={k} onClick={() => setFilter(k)} className={`chip ${filter === k ? "bg-glow text-forest-950" : "bg-ink/[0.06] text-muted"}`}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {loading ? (
                 [0, 1, 2].map((i) => <Skeleton key={i} className="h-48" />)
               ) : items.length === 0 ? (
-                <div className="sm:col-span-2 lg:col-span-3"><EmptyState icon="🛍️" title="Do‘kon hozircha bo‘sh" text="Tez orada mukofotlar qo‘shiladi." /></div>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <EmptyState
+                    icon="🛍️"
+                    title="Do‘kon hozircha bo‘sh"
+                    text={isAdmin ? "Admin panelda bir bosishda namuna mukofotlarni qo‘shishingiz mumkin." : "Tez orada mukofotlar qo‘shiladi. EcoCoin to‘plashda davom eting!"}
+                    action={isAdmin ? <Link href="/admin/shop" className="btn btn-primary">Mukofot qo‘shish</Link> : undefined}
+                  />
+                </div>
+              ) : shown.length === 0 ? (
+                <div className="sm:col-span-2 lg:col-span-3"><EmptyState icon="🪙" title="Hozircha yetadigan mukofot yo‘q" text="Yana bir nechta challenge bajaring — tez orada yetadi!" /></div>
               ) : (
-                items.map((it, i) => {
+                shown.map((it, i) => {
                   const soldOut = it.stock !== null && it.stock <= 0;
                   const afford = (wallet?.balance ?? 0) >= it.price;
                   return (
@@ -144,6 +194,14 @@ export default function ShopPage() {
                         </div>
                         <h3 className="mt-4 text-lg font-extrabold">{it.title}</h3>
                         {it.description && <p className="mt-1 text-sm text-muted">{it.description}</p>}
+                        {!afford && !soldOut && (
+                          <div className="mt-3">
+                            <div className="h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
+                              <div className="h-full rounded-full bg-sand-400" style={{ width: `${Math.min(100, Math.round((balance / it.price) * 100))}%` }} />
+                            </div>
+                            <p className="mt-1 text-[11px] font-bold text-muted">{Math.min(100, Math.round((balance / it.price) * 100))}% to‘plandi</p>
+                          </div>
+                        )}
                         <div className="mt-auto flex items-center justify-between gap-3 pt-5">
                           <span className="font-display text-2xl font-semibold text-sand-400">🪙 {it.price}</span>
                           <button
@@ -167,7 +225,7 @@ export default function ShopPage() {
                 <h2 className="text-xl font-semibold">Buyurtmalarim</h2>
                 <div className="mt-4 space-y-2">
                   {orders.map((o) => (
-                    <div key={o.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-ink/[0.03] p-3 ring-1 ring-line">
+                    <div key={o.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-ink/[0.03] p-3 ring-1 ring-line" title={o.status === "pending" ? "Eco Team mukofotni sizga qo‘lda topshiradi" : undefined}>
                       <span className="min-w-0 flex-1">
                         <span className="block font-extrabold">{o.item_title}</span>
                         <span className="block text-xs text-muted">{formatDate(o.created_at)} · 🪙 {o.price}</span>

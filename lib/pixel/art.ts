@@ -6,7 +6,7 @@
 
 export const T = 16;
 
-export const SKIN = ["#f6d3b3", "#e9b98f", "#d39a6a", "#a8693f", "#7a4a2a"];
+export const SKIN = ["#f6d3b3", "#e9b98f", "#d39a6a", "#a8693f", "#7a4a2a", "#fbe2cf", "#f0c7a0", "#c98a5c", "#8e5634", "#5c3620"];
 export const HAIR = ["#2b1d14", "#5a3a22", "#8b5a2b", "#d9a441", "#1c1c1c", "#a33b20", "#6b6b6b", "#f1e2b0"];
 export const SHIRT = ["#2f8f4e", "#2d6fc4", "#c8402a", "#e0a92e", "#7d4fb5", "#e9e4d8", "#1f2a44", "#e46aa0"];
 export const PANTS = ["#2a3550", "#4a3b2a", "#3b3b3b", "#5b6e8a", "#6a2f2f", "#2f5a3a"];
@@ -22,9 +22,57 @@ export const WALL: Record<string, [string, string]> = {
   sky: ["#d3e5f5", "#adc8e2"],
   rose: ["#f3d6d8", "#ddb2b6"],
 };
-export const HAIR_STYLES = ["Qisqa", "Uzun", "Jingalak", "Kokil", "Kepka", "Ro'mol"];
+export const HAIR_STYLES = ["Qisqa", "Uzun", "Jingalak", "Kokil", "Kepka", "Ro'mol", "Tikka", "Yon taralgan", "Ikki o'rim", "Tugun", "Afro", "Kalta"];
 
-export type Avatar = { base?: number; skin?: number; hair?: number; shirt?: number; pants?: number };
+// ─────────────── GARDEROB ───────────────
+// price — pullik (o'yin tangasi bilan Eko-bozordan olinadi); key — serverdagi nomi
+export type WearItem = { i: number; name: string; price?: number; key?: string };
+export const TOPS: WearItem[] = [
+  { i: 0, name: "Futbolka" },
+  { i: 1, name: "Ko'ylak" },
+  { i: 2, name: "Sviter" },
+  { i: 3, name: "Xudi" },
+  { i: 4, name: "Kurtka" },
+  { i: 5, name: "Maktab formasi" },
+  { i: 6, name: "Chopon", price: 60, key: "w_top6" },
+  { i: 7, name: "Sport formasi", price: 45, key: "w_top7" },
+];
+export const BOTTOMS: WearItem[] = [
+  { i: 0, name: "Shim" },
+  { i: 1, name: "Jinsi" },
+  { i: 2, name: "Shorti" },
+  { i: 3, name: "Yubka" },
+  { i: 4, name: "Sport shim" },
+];
+export const SHOES: WearItem[] = [
+  { i: 0, name: "Krossovka" },
+  { i: 1, name: "Tufli" },
+  { i: 2, name: "Etik", price: 35, key: "w_shoes2" },
+];
+export const HATS: WearItem[] = [
+  { i: 0, name: "Yo'q" },
+  { i: 1, name: "Qalpoq" },
+  { i: 2, name: "Shlyapa", price: 40, key: "w_hat2" },
+  { i: 3, name: "Kepka" },
+];
+export const ACCESSORIES: { key: string; name: string; price?: number; wkey?: string }[] = [
+  { key: "kozoynak", name: "Ko'zoynak" },
+  { key: "sepkil", name: "Sepkil" },
+  { key: "soat", name: "Qo'l soati" },
+  { key: "sharf", name: "Sharf" },
+  { key: "moylov", name: "Mo'ylov" },
+  { key: "soqol", name: "Soqol" },
+  { key: "quyosh", name: "Quyosh ko'zoynagi", price: 40, wkey: "w_quyosh" },
+  { key: "quloqchin", name: "Quloqchin", price: 50, wkey: "w_quloqchin" },
+  { key: "ryukzak", name: "Ryukzak", price: 30, wkey: "w_ryukzak" },
+];
+export const PALETTE = ["#f2efe6", "#1f2a44", "#2d6fc4", "#5ab8e6", "#2f8f4e", "#7fd65a", "#e0a92e", "#ff9a5a", "#c8402a", "#e46aa0", "#7d4fb5", "#3b3b3b", "#8a5a2f", "#6b6b6b"];
+
+export type Avatar = {
+  base?: number; skin?: number | string; hair?: number | string; shirt?: number; pants?: number;
+  top?: number; topC?: string; top2C?: string; bottom?: number; bottomC?: string; shoes?: number; shoesC?: string;
+  hat?: number; hatC?: string; acc?: string[];
+};
 export type Dir = 0 | 1 | 2 | 3; // pastga, yuqoriga, chapga, o'ngga
 
 const cache = new Map<string, HTMLCanvasElement>();
@@ -651,25 +699,57 @@ function shade(hex: string, k: number) {
  * Qahramon 16×24: konturli, yorug'-soyali, ko'zlari yaltiraydi.
  * frame: 0 — turibdi, 1 — chap oyoq oldinda, 2 — o'ng oyoq oldinda.
  */
+/**
+ * Qahramon 16×24 — qatlam-qatlam: oyoq kiyim, pastki kiyim, ustki kiyim, bosh,
+ * yuz (ko'zoynak, soqol, sepkil), soch, bosh kiyim, aksessuarlar. Ranglar ixtiyoriy
+ * (#rrggbb) — shuning uchun rasmdan olingan aniq ranglar ishlatiladi.
+ * frame: 0 — turibdi, 1 — chap oyoq oldinda, 2 — o'ng oyoq oldinda.
+ */
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const hexOr = (v: unknown, def: string) => (typeof v === "string" && HEX.test(v) ? v : def);
+const idxOr = (v: unknown, list: string[], def: string) => (typeof v === "string" && HEX.test(v) ? v : typeof v === "number" && list[v] ? list[v] : def);
+
+export function resolveAvatar(av: Avatar) {
+  return {
+    base: Math.max(0, Math.min(HAIR_STYLES.length - 1, Number(av.base ?? 0) | 0)),
+    sk: idxOr(av.skin, SKIN, SKIN[0]),
+    hr: idxOr(av.hair, HAIR, HAIR[0]),
+    top: Math.max(0, Math.min(TOPS.length - 1, Number(av.top ?? 0) | 0)),
+    topC: hexOr(av.topC, SHIRT[Number(av.shirt ?? 0)] ?? SHIRT[0]),
+    top2C: hexOr(av.top2C, "#f2efe6"),
+    bottom: Math.max(0, Math.min(BOTTOMS.length - 1, Number(av.bottom ?? 0) | 0)),
+    bottomC: hexOr(av.bottomC, PANTS[Number(av.pants ?? 0)] ?? PANTS[0]),
+    shoes: Math.max(0, Math.min(SHOES.length - 1, Number(av.shoes ?? 0) | 0)),
+    shoesC: hexOr(av.shoesC, "#3a2a22"),
+    hat: Math.max(0, Math.min(HATS.length - 1, Number(av.hat ?? 0) | 0)),
+    hatC: hexOr(av.hatC, "#2d6fc4"),
+    acc: new Set((Array.isArray(av.acc) ? av.acc : []).filter((a) => ACCESSORIES.some((x) => x.key === a)).slice(0, 5)),
+  };
+}
+
 export function character(av: Avatar, dir: Dir, frame: number) {
-  const base = av.base ?? 0, sk = SKIN[av.skin ?? 0] ?? SKIN[0], hr = HAIR[av.hair ?? 0] ?? HAIR[0];
-  const sh = SHIRT[av.shirt ?? 0] ?? SHIRT[0], pa = PANTS[av.pants ?? 0] ?? PANTS[0];
+  const R = resolveAvatar(av);
   const d = dir === 3 ? 2 : dir;
-  const key = `ch2${base}${av.skin}${av.hair}${av.shirt}${av.pants}${d}${frame}`;
+  const key = `ch3${JSON.stringify(R, (_k, v) => (v instanceof Set ? [...v].sort() : v))}${d}${frame}`;
   const c = baked(key, 16, 24, (p) => {
+    const { base, sk, hr, top, topC, top2C, bottom, bottomC, shoes, shoesC, hat, hatC, acc } = R;
     const skD = shade(sk, 0.84), skL = shade(sk, 1.06), hrD = shade(hr, 0.68), hrL = shade(hr, 1.4);
-    const shD = shade(sh, 0.72), shL = shade(sh, 1.2), paD = shade(pa, 0.7), paL = shade(pa, 1.25);
-    const shoe = "#3a2a22", shoeL = "#6a5040", eye = "#241a2e", blush = "#f0a0a0", mouth = "#a8524a";
-    const scarf = sh === "#e9e4d8" ? "#c8402a" : shade(sh, 1.18), scarfD = shade(scarf, 0.78), scarfL = shade(scarf, 1.18);
+    const shD = shade(topC, 0.72), shL = shade(topC, 1.2), t2D = shade(top2C, 0.8);
+    const paD = shade(bottomC, 0.7), paL = shade(bottomC, 1.25);
+    const shoeL = shade(shoesC, 1.5);
+    const eye = "#241a2e", blush = "#f0a0a0", mouth = "#a8524a";
+    const scarf = topC === "#e9e4d8" ? "#c8402a" : shade(topC, 1.18), scarfD = shade(scarf, 0.78), scarfL = shade(scarf, 1.18);
     const cap = "#c8402a", capD = "#922c1c", capL = "#e86a4e";
     const b = frame ? 1 : 0;
-    const hy = 1 + b; // bosh yuqorisi
-    // soya
+    const hy = 1 + b, ty = 12 + b;
+    const longTop = top === 6; // chopon tizzagacha
+    const sleeveShort = top === 0 || top === 7;
+
     p(4, 22, 8, 1, "rgba(0,0,0,.28)");
     p(5, 23, 6, 1, "rgba(0,0,0,.16)");
 
-    // ── orqadagi soch (tana orqasida) ──
-    if (d === 0 && base === 1) {
+    // ── orqadagi qatlamlar ──
+    if (d === 0 && (base === 1 || base === 8)) {
       p(3, hy + 4, 2, 10, hr);
       p(11, hy + 4, 2, 10, hrD);
     }
@@ -677,62 +757,186 @@ export function character(av: Avatar, dir: Dir, frame: number) {
       p(12, hy + 3, 2, 2, hrD);
       p(13, hy + 5, 1, 5, hr);
     }
+    if (d === 0 && base === 10) {
+      p(2, hy, 12, 8, hr);
+    }
+    if (d === 2 && acc.has("ryukzak")) {
+      p(10, ty, 3, 6, "#8a5a2f");
+      p(10, ty, 3, 1, "#a8743f");
+    }
 
-    // ── oyoqlar ──
+    // ── oyoqlar va pastki kiyim ──
+    const legC = bottom === 2 || bottom === 3 ? sk : bottomC; // shorti va yubkada oyoq ochiq
+    const legD = bottom === 2 || bottom === 3 ? skD : paD;
+    const bootH = shoes === 2 ? 2 : 1;
     if (d === 2) {
       if (frame === 0) {
-        p(6, 18, 4, 3, pa);
-        p(8, 18, 1, 3, paD);
-        p(5, 21, 5, 1, shoe);
+        p(6, 18, 4, 3, legC);
+        p(8, 18, 1, 3, legD);
+      } else {
+        const f = frame === 1;
+        p(f ? 4 : 9, 18, 3, 3, f ? legC : legD);
+        p(f ? 9 : 4, 18, 3, 2, f ? legD : legC);
+      }
+      if (bottom === 2) p(5, 18, 6, 1, bottomC);
+      if (bottom === 3) {
+        p(4, 17, 8, 2, bottomC);
+        p(4, 18, 8, 1, paD);
+      }
+      if (bottom === 4) p(frame === 1 ? 5 : 7, 18, 1, 3, "#f2efe6");
+      // oyoq kiyim
+      if (frame === 0) {
+        p(5, 22 - bootH, 5, bootH, shoesC);
         p(5, 21, 1, 1, shoeL);
       } else {
         const f = frame === 1;
-        p(f ? 4 : 9, 18, 3, 3, f ? pa : paD);
-        p(f ? 9 : 4, 18, 3, 2, f ? paD : pa);
-        p(f ? 3 : 8, 21, 4, 1, shoe);
-        p(f ? 9 : 4, 20, 3, 1, shoe);
+        p(f ? 3 : 8, 22 - bootH, 4, bootH, shoesC);
+        p(f ? 9 : 4, 21 - bootH, 3, bootH, shoesC);
         p(f ? 3 : 8, 21, 1, 1, shoeL);
       }
+      if (shoes === 0) p(5, 21, 4, 1, frame === 0 ? "#f2efe6" : shoesC);
     } else {
       const lUp = frame === 1 ? 1 : 0, rUp = frame === 2 ? 1 : 0;
-      p(5, 18, 3, 3 - lUp, pa);
-      p(8, 18, 3, 3 - rUp, pa);
-      p(7, 18, 2, 3, paD);
-      p(5, 18, 1, 2, paL);
-      p(5, 21 - lUp, 3, 1, shoe);
-      p(8, 21 - rUp, 3, 1, shoe);
-      p(5, 21 - lUp, 1, 1, shoeL);
-      p(8, 21 - rUp, 1, 1, shoeL);
+      p(5, 18, 3, 3 - lUp, legC);
+      p(8, 18, 3, 3 - rUp, legC);
+      p(7, 18, 2, 3, legD);
+      if (bottom === 0 || bottom === 1 || bottom === 4) p(5, 18, 1, 2, paL);
+      if (bottom === 1) {
+        p(6, 19, 1, 1, paL);
+        p(9, 19, 1, 1, paL);
+      }
+      if (bottom === 2) p(5, 18, 6, 1, bottomC);
+      if (bottom === 3) {
+        p(4, 17, 8, 2, bottomC);
+        p(3, 19, 10, 1, bottomC);
+        p(4, 19, 1, 1, paD);
+        p(11, 19, 1, 1, paD);
+      }
+      if (bottom === 4) {
+        p(5, 18, 1, 3 - lUp, "#f2efe6");
+        p(10, 18, 1, 3 - rUp, "#f2efe6");
+      }
+      p(5, 22 - bootH - lUp, 3, bootH, shoesC);
+      p(8, 22 - bootH - rUp, 3, bootH, shoesC);
+      p(5, 22 - bootH - lUp, 1, 1, shoeL);
+      p(8, 22 - bootH - rUp, 1, 1, shoeL);
+      if (shoes === 0) {
+        p(5, 21 - lUp, 3, 1, "#f2efe6");
+        p(8, 21 - rUp, 3, 1, "#f2efe6");
+      }
     }
 
-    // ── tana ──
-    const ty = 12 + b;
+    // ── ustki kiyim ──
     if (d === 2) {
-      p(5, ty, 6, 6, sh);
+      p(5, ty, 6, longTop ? 8 : 6, topC);
       p(5, ty, 2, 5, shL);
-      p(9, ty, 2, 6, shD);
-      p(5, ty + 5, 6, 1, paD);
-      // qo'l (silkinadi)
+      p(9, ty, 2, longTop ? 8 : 6, shD);
+      if (top === 2) for (let y = ty + 1; y < ty + 6; y += 2) p(5, y, 6, 1, top2C);
+      if (top === 6) for (let x = 5; x < 11; x += 2) p(x, ty, 1, 8, top2C);
+      if (top === 3) p(9, ty - 1, 3, 2, shD);
+      if (top === 4) p(5, ty, 1, 6, top2C);
+      if (top === 5) {
+        p(5, ty, 6, 6, "#f2efe6");
+        p(6, ty + 1, 4, 4, topC);
+      }
+      if (!longTop) p(5, ty + 5, 6, 1, paD);
+      if (top === 6) p(5, ty + 4, 6, 1, "#c8402a");
       const hx = frame === 1 ? 5 : frame === 2 ? 9 : 7;
-      p(7, ty + 1, 2, 3, shD);
+      p(7, ty + 1, 2, sleeveShort ? 1 : 3, shD);
+      if (sleeveShort) p(7, ty + 2, 2, 2, skD);
       p(hx, ty + 4, 2, 2, sk);
       p(hx + 1, ty + 5, 1, 1, skD);
+      if (acc.has("soat") && !sleeveShort) p(hx, ty + 4, 1, 1, "#c9921a");
     } else {
-      p(4, ty, 8, 6, sh);
+      p(4, ty, 8, longTop ? 8 : 6, topC);
       p(5, ty + 1, 1, 3, shL);
-      p(10, ty, 2, 6, shD);
-      p(4, ty + 5, 8, 1, paD);
+      p(10, ty, 2, longTop ? 8 : 6, shD);
       if (d === 0) {
-        p(6, ty, 4, 1, skD);
-        p(7, ty, 2, 2, sk);
-        p(7, ty + 3, 1, 1, shD);
+        if (top === 0 || top === 7) {
+          p(6, ty, 4, 1, skD);
+          p(7, ty, 2, 2, sk);
+        }
+        if (top === 1) {
+          p(6, ty, 4, 1, top2C);
+          p(7, ty + 1, 2, 1, sk);
+          p(8, ty + 2, 1, 3, shD);
+        }
+        if (top === 2) for (let y = ty + 1; y < ty + 6; y += 2) p(4, y, 8, 1, top2C);
+        if (top === 3) {
+          p(5, ty, 6, 1, shD);
+          p(6, ty + 1, 1, 2, top2C);
+          p(9, ty + 1, 1, 2, top2C);
+          p(6, ty + 3, 4, 2, shD);
+        }
+        if (top === 4) {
+          p(6, ty, 4, 6, top2C);
+          p(7, ty, 2, 1, sk);
+          p(6, ty, 1, 6, shD);
+          p(9, ty, 1, 6, shD);
+        }
+        if (top === 5) {
+          p(4, ty, 8, 6, "#f2efe6");
+          p(4, ty + 1, 2, 5, topC);
+          p(10, ty + 1, 2, 5, topC);
+          p(7, ty, 2, 1, sk);
+          p(7, ty + 1, 2, 4, top2C);
+          p(7, ty + 5, 2, 1, t2D);
+        }
+        if (top === 6) {
+          for (let x = 4; x < 12; x += 2) p(x, ty, 1, 8, top2C);
+          p(7, ty, 2, 8, shD);
+          p(4, ty + 4, 8, 1, "#c8402a");
+          p(7, ty, 2, 1, sk);
+        }
+        if (top === 7) {
+          p(7, ty + 2, 2, 1, "#ffffff");
+          p(8, ty + 3, 1, 2, "#ffffff");
+          p(4, ty, 1, 6, top2C);
+          p(11, ty, 1, 6, top2C);
+        }
+      } else {
+        if (top === 2) for (let y = ty + 1; y < ty + 6; y += 2) p(4, y, 8, 1, top2C);
+        if (top === 6) for (let x = 4; x < 12; x += 2) p(x, ty, 1, 8, top2C);
+        if (top === 3) {
+          p(4, ty - 1, 8, 3, shD);
+          p(5, ty - 1, 6, 1, topC);
+        }
+        if (top === 7) {
+          p(6, ty + 1, 1, 3, "#ffffff");
+          p(9, ty + 1, 1, 3, "#ffffff");
+          p(7, ty + 1, 2, 1, "#ffffff");
+        }
+        if (acc.has("ryukzak")) {
+          p(4, ty, 8, 6, "#8a5a2f");
+          p(4, ty, 8, 1, "#a8743f");
+          p(5, ty + 3, 6, 2, "#6d4524");
+          p(7, ty + 3, 2, 1, "#f5c542");
+        }
+      }
+      if (!longTop) p(4, ty + 5, 8, 1, top === 5 ? "#f2efe6" : paD);
+      if (d === 0 && acc.has("ryukzak")) {
+        p(5, ty, 1, 5, "#6d4524");
+        p(10, ty, 1, 5, "#6d4524");
       }
       // qo'llar
       const la = frame === 1 ? -1 : frame === 2 ? 1 : 0;
-      p(3, ty + 1, 1, 4, shL);
-      p(12, ty + 1, 1, 4, shD);
+      if (sleeveShort) {
+        p(3, ty + 1, 1, 2, shL);
+        p(12, ty + 1, 1, 2, shD);
+        p(3, ty + 3, 1, 2, sk);
+        p(12, ty + 3, 1, 2, skD);
+      } else {
+        p(3, ty + 1, 1, 4, top === 5 ? "#f2efe6" : shL);
+        p(12, ty + 1, 1, 4, top === 5 ? "#e0dccf" : shD);
+      }
       p(3, ty + 5 + la, 1, 1, sk);
       p(12, ty + 5 - la, 1, 1, skD);
+      if (acc.has("soat")) p(3, ty + 4 + la, 1, 1, "#c9921a");
+      if (acc.has("sharf") && d === 0) {
+        p(5, ty - 1, 6, 2, hatC);
+        p(9, ty + 1, 2, 3, hatC);
+        p(9, ty + 3, 2, 1, shade(hatC, 0.75));
+      }
     }
 
     // ── bosh ──
@@ -741,32 +945,77 @@ export function character(av: Avatar, dir: Dir, frame: number) {
     p(5, hy + 9, 6, 1, skD);
     p(4, hy + 8, 1, 1, skD);
     p(11, hy + 4, 1, 5, skD);
-    p(6, ty - 1, 4, 1, skD); // bo'yin
+    p(6, ty - 1, 4, 1, skD);
 
     if (d === 0) {
       p(3, hy + 5, 1, 2, sk);
       p(12, hy + 5, 1, 2, skD);
       p(5, hy + 4, 1, 1, skL);
-      // ko'zlar
       p(6, hy + 5, 1, 2, eye);
       p(9, hy + 5, 1, 2, eye);
       p(6, hy + 5, 1, 1, "#ffffff");
       p(9, hy + 5, 1, 1, "#ffffff");
-      p(5, hy + 7, 1, 1, blush);
-      p(10, hy + 7, 1, 1, blush);
+      if (!acc.has("soqol")) {
+        p(5, hy + 7, 1, 1, blush);
+        p(10, hy + 7, 1, 1, blush);
+      }
       p(7, hy + 8, 2, 1, mouth);
+      if (acc.has("sepkil")) {
+        p(5, hy + 6, 1, 1, shade(sk, 0.7));
+        p(10, hy + 6, 1, 1, shade(sk, 0.7));
+        p(6, hy + 7, 1, 1, shade(sk, 0.75));
+      }
+      if (acc.has("soqol")) {
+        p(4, hy + 7, 1, 2, hr);
+        p(11, hy + 7, 1, 2, hrD);
+        p(5, hy + 8, 2, 2, hr);
+        p(9, hy + 8, 2, 2, hrD);
+        p(5, hy + 9, 6, 1, hr);
+      }
+      if (acc.has("moylov")) p(6, hy + 7, 4, 1, hr);
+      if (acc.has("kozoynak")) {
+        p(5, hy + 4, 3, 3, "#2a2a32");
+        p(8, hy + 4, 3, 3, "#2a2a32");
+        p(6, hy + 5, 1, 1, "#d8eef8");
+        p(9, hy + 5, 1, 1, "#d8eef8");
+        p(6, hy + 6, 1, 1, eye);
+        p(9, hy + 6, 1, 1, eye);
+        p(3, hy + 5, 2, 1, "#2a2a32");
+        p(11, hy + 5, 2, 1, "#2a2a32");
+      }
+      if (acc.has("quyosh")) {
+        p(4, hy + 5, 8, 1, "#141418");
+        p(5, hy + 5, 3, 2, "#141418");
+        p(8, hy + 5, 3, 2, "#141418");
+        p(5, hy + 5, 1, 1, "#7a8aa8");
+        p(8, hy + 5, 1, 1, "#7a8aa8");
+      }
     } else if (d === 2) {
       p(5, hy + 5, 1, 2, eye);
       p(5, hy + 5, 1, 1, "#ffffff");
       p(3, hy + 6, 1, 1, sk);
-      p(5, hy + 7, 1, 1, blush);
+      if (!acc.has("soqol")) p(5, hy + 7, 1, 1, blush);
       p(4, hy + 8, 2, 1, mouth);
       p(9, hy + 5, 1, 2, skD);
+      if (acc.has("sepkil")) p(6, hy + 6, 1, 1, shade(sk, 0.7));
+      if (acc.has("soqol")) {
+        p(4, hy + 8, 6, 2, hr);
+        p(8, hy + 6, 2, 3, hr);
+      }
+      if (acc.has("moylov")) p(3, hy + 7, 3, 1, hr);
+      if (acc.has("kozoynak")) {
+        p(4, hy + 4, 3, 3, "#2a2a32");
+        p(5, hy + 5, 1, 1, "#d8eef8");
+        p(7, hy + 5, 3, 1, "#2a2a32");
+      }
+      if (acc.has("quyosh")) {
+        p(3, hy + 5, 4, 2, "#141418");
+        p(7, hy + 5, 3, 1, "#141418");
+      }
     }
 
-    // ── soch / bosh kiyim ──
+    // ── soch / ro'mol / kepka ──
     if (base === 5) {
-      // ro'mol
       if (d === 1) {
         p(3, hy, 10, 11, scarf);
         p(4, hy - 1, 8, 1, scarf);
@@ -788,8 +1037,17 @@ export function character(av: Avatar, dir: Dir, frame: number) {
         p(5, hy, 4, 1, scarfL);
         p(11, hy + 3, 2, 8, scarfD);
       }
+    } else if (base === 11) {
+      // juda qisqa
+      if (d === 1) {
+        p(4, hy + 1, 8, 7, hrD);
+        p(5, hy + 1, 3, 1, hr);
+      } else {
+        p(4, hy + 1, 8, 2, hrD);
+        p(5, hy + 1, 3, 1, hr);
+        if (d === 2) p(8, hy + 2, 4, 4, hrD);
+      }
     } else if (d === 1) {
-      // orqadan
       p(4, hy - 1, 8, 1, hr);
       p(3, hy, 10, 9, hr);
       p(4, hy + 9, 8, 1, hrD);
@@ -813,6 +1071,23 @@ export function character(av: Avatar, dir: Dir, frame: number) {
         p(3, hy - 1, 10, 4, cap);
         p(4, hy - 1, 4, 1, capL);
         p(6, hy + 3, 4, 1, capD);
+      }
+      if (base === 6) for (const x of [3, 5, 7, 9, 11]) p(x, hy - 2, 2, 2, hr);
+      if (base === 8) {
+        p(4, hy + 9, 2, 6, hr);
+        p(10, hy + 9, 2, 6, hrD);
+        p(4, hy + 15, 2, 1, "#e46aa0");
+        p(10, hy + 15, 2, 1, "#e46aa0");
+      }
+      if (base === 9) {
+        p(6, hy - 3, 4, 3, hr);
+        p(7, hy - 3, 2, 1, hrL);
+      }
+      if (base === 10) {
+        p(1, hy - 2, 14, 12, hr);
+        p(3, hy - 3, 10, 1, hr);
+        p(4, hy - 2, 5, 2, hrL);
+        p(12, hy, 2, 9, hrD);
       }
     } else if (d === 0) {
       p(4, hy - 1, 8, 1, hr);
@@ -843,8 +1118,39 @@ export function character(av: Avatar, dir: Dir, frame: number) {
         p(2, hy + 2, 12, 1, capD);
         p(7, hy, 2, 1, "#ffffff");
       }
+      if (base === 6) {
+        for (const x of [3, 5, 7, 9, 11]) p(x, hy - 2, 2, 2, hr);
+        p(5, hy - 2, 1, 1, hrL);
+        p(9, hy - 2, 1, 1, hrL);
+      }
+      if (base === 7) {
+        p(3, hy + 3, 6, 1, hr);
+        p(9, hy + 3, 4, 1, hrD);
+        p(4, hy + 4, 3, 1, hr);
+        p(9, hy, 1, 3, hrD);
+      }
+      if (base === 8) {
+        p(3, hy + 3, 1, 9, hr);
+        p(12, hy + 3, 1, 9, hrD);
+        for (let y = hy + 5; y < hy + 12; y += 2) {
+          p(3, y, 1, 1, hrD);
+          p(12, y, 1, 1, hr);
+        }
+        p(3, hy + 12, 1, 1, "#e46aa0");
+        p(12, hy + 12, 1, 1, "#e46aa0");
+      }
+      if (base === 9) {
+        p(6, hy - 3, 4, 2, hr);
+        p(7, hy - 3, 2, 1, hrL);
+      }
+      if (base === 10) {
+        p(1, hy - 2, 14, 5, hr);
+        p(3, hy - 3, 10, 1, hr);
+        p(1, hy + 3, 2, 5, hr);
+        p(13, hy + 3, 2, 5, hrD);
+        p(4, hy - 2, 5, 1, hrL);
+      }
     } else {
-      // yondan (chapga qaraydi)
       p(5, hy - 1, 7, 1, hr);
       p(4, hy, 9, 3, hr);
       p(8, hy + 3, 5, 4, hr);
@@ -871,6 +1177,54 @@ export function character(av: Avatar, dir: Dir, frame: number) {
         p(6, hy - 1, 3, 1, capL);
         p(1, hy + 2, 6, 1, capD);
       }
+      if (base === 6) for (const x of [4, 6, 8, 10]) p(x, hy - 2, 2, 2, hr);
+      if (base === 8) {
+        p(10, hy + 7, 2, 7, hr);
+        p(10, hy + 14, 2, 1, "#e46aa0");
+      }
+      if (base === 9) p(10, hy - 2, 4, 3, hr);
+      if (base === 10) {
+        p(3, hy - 2, 12, 11, hr);
+        p(5, hy - 2, 4, 2, hrL);
+      }
+    }
+
+    // ── bosh kiyim (soch ustidan) ──
+    if (hat && base !== 5) {
+      const H = hatC, HD = shade(hatC, 0.72), HL = shade(hatC, 1.25);
+      if (hat === 1) {
+        // qalpoq (shapka)
+        p(3, hy - 2, 10, 4, H);
+        p(4, hy - 3, 8, 1, H);
+        p(3, hy + 1, 10, 1, HD);
+        p(5, hy - 2, 3, 1, HL);
+        p(7, hy - 4, 2, 1, "#f2efe6");
+      } else if (hat === 2) {
+        // shlyapa
+        p(4, hy - 3, 8, 3, H);
+        p(5, hy - 3, 3, 1, HL);
+        p(4, hy - 1, 8, 1, "#3a2a22");
+        if (d === 2) p(1, hy, 13, 1, HD);
+        else p(1, hy, 14, 1, HD);
+      } else if (hat === 3) {
+        // kepka
+        p(3, hy - 2, 10, 3, H);
+        p(4, hy - 3, 8, 1, H);
+        p(5, hy - 2, 3, 1, HL);
+        if (d === 0) p(3, hy + 1, 10, 1, HD);
+        else if (d === 2) p(0, hy + 1, 6, 1, HD);
+        else p(5, hy + 1, 6, 1, HD);
+      }
+    }
+    if (acc.has("quloqchin")) {
+      p(3, hy - 2, 10, 1, "#2a2a32");
+      p(4, hy - 3, 8, 1, "#2a2a32");
+      if (d === 0 || d === 1) {
+        p(2, hy + 3, 2, 3, "#2a2a32");
+        p(12, hy + 3, 2, 3, "#2a2a32");
+        p(2, hy + 4, 1, 1, "#e2412f");
+        p(13, hy + 4, 1, 1, "#e2412f");
+      } else p(8, hy + 3, 3, 3, "#2a2a32");
     }
   }, true);
   if (dir !== 3) return c;
@@ -881,12 +1235,27 @@ export function character(av: Avatar, dir: Dir, frame: number) {
   });
 }
 
+// Avatarini hali tanlamaganlar bir xil ko'rinmasin: id'dan doimiy, har xil qiyofa
+export function autoAvatar(id: string, av: Avatar | null | undefined): Avatar {
+  if (av && (av.topC || (av.skin !== undefined && av.hair !== undefined && av.shirt !== undefined))) return av;
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  const r = (n: number, s: number) => ((h >>> s) & 0xffff) % n;
+  return {
+    base: av?.base && av.base > 0 ? av.base : [0, 1, 2, 3, 6, 7, 8, 9][r(8, 0)],
+    skin: r(5, 3), hair: r(8, 6),
+    top: r(6, 9), topC: PALETTE[r(PALETTE.length, 11)], top2C: PALETTE[r(PALETTE.length, 15)],
+    bottom: [0, 1, 1, 4, 2][r(5, 13)], bottomC: ["#2a3550", "#3a5a8a", "#3b3b3b", "#4a3b2a"][r(4, 17)],
+    shoes: r(2, 19), shoesC: ["#3a2a22", "#2d6fc4", "#c8402a", "#3b3b3b"][r(4, 21)],
+  };
+}
+
 // Uxlayotgan qahramon: ko'zlari yumuq
 export function sleeping(av: Avatar) {
   const c = character(av, 0, 0);
   return baked(`sl${JSON.stringify(av)}`, 16, 24, (p, ctx) => {
     ctx.drawImage(c, 0, 0);
-    const sk = SKIN[av.skin ?? 0] ?? SKIN[0];
+    const sk = resolveAvatar(av).sk;
     p(6, 6, 1, 2, sk);
     p(9, 6, 1, 2, sk);
     p(5, 7, 2, 1, "#5a3a3a");

@@ -33,7 +33,6 @@ const NAV = [
   { href: "/admin/recycling", label: "Recycling kiritish", icon: "♻️", key: "recycling", group: "Kiritish", mentor: true },
   { href: "/admin/batches", label: "Partiyalar va Eco Fund", icon: "🚚", key: null, group: null, mentor: false },
   { href: "/admin/shop", label: "EcoShop buyurtmalar", icon: "🛍️", key: "shop", group: null, mentor: false },
-  { href: "/admin/greenflag", label: "Green Flag", icon: "🏳️", key: null, group: "Green Flag", mentor: false },
   { href: "/admin/report", label: "Hisobot (PDF)", icon: "📄", key: null, group: null, mentor: false },
   { href: "/admin/challenge-list", label: "Challenge ro‘yxati", icon: "📝", key: null, group: "Sayt", mentor: false },
   { href: "/admin/events", label: "Tadbirlar", icon: "📅", key: null, group: null, mentor: false },

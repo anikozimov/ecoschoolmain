@@ -1,104 +1,76 @@
-PIXEL OLAMI — TO'LIQ, TEKSHIRILGAN VERSIYA (13-dekabr, yakuniy)
-================================================================
-Bu arxiv avvalgi ikkala Pixel Olami arxivining o'rnini bosadi
-(o'yin + chiroyli grafika + xatolar tuzatilgan). Shu birini o'rnating.
-SQL faylini avval ishga tushirgan bo'lsangiz ham QAYTA ishga tushiring —
-unda xavfsizlik tuzatishlari bor (qayta ishga tushirish xavfsiz).
+ECO SCHOOL — TO'LIQ YANGILANISH (14-dekabr)
+============================================
+Bu arxiv 30-noyabrdan keyingi BARCHA o'zgarishlarni o'z ichiga oladi
+(Pixel Olami, garderob, effektlar, tuzatishlar va bugungi menyu o'zgarishlari).
+Shu birini yuklang.
 
-Eski "Eko-shahar" o'yini o'rniga to'liq yangi o'yin: 16-bit pixel dunyo,
-ko'p o'yinchili (sinfdoshlar jonli ko'rinadi), server hakam.
+1) SUPABASE — SQL (ketma-ket; ishga tushirganlaringizni qayta qilish shart emas,
+   lekin qayta ishga tushirish ham xavfsiz):
+   a) supabase/migrations/20261213_pixel_olami.sql      (o'yin)
+   b) supabase/migrations/20261213b_pixel_garderob.sql  (garderob — hali qilmagan
+      bo'lsangiz, albatta ishga tushiring, aks holda yangi kiyimlar saqlanmaydi)
+   Bugungi menyu o'zgarishlari uchun yangi SQL KERAK EMAS.
+   Supabase → Realtime sozlamalarida "Allow public access" o'chirilgan bo'lsin.
 
-1) SUPABASE — BAZA (birinchi bo'lib)
-   Supabase → SQL Editor → New query →
-   supabase/migrations/20261213_pixel_olami.sql faylini to'liq qo'ying → Run.
-   (Qayta ishga tushirish xavfsiz. 30-noyabr faylidan KEYIN.)
+2) GITHUB: app, components, lib, supabase papkalarini tuzilmasi bilan yuklang.
 
-2) SUPABASE — JONLI ALOQA (Realtime)
-   Supabase → Project Settings → Realtime (yoki Realtime → Settings):
-   • Realtime yoqilgan bo'lsin;
-   • "Allow public access" ni O'CHIRING — shunda faqat himoyalangan
-     (private) kanallar ishlaydi va har kim faqat o'z sinfi/maktabi
-     xonasiga ulana oladi.
+BUGUN O'ZGARDI
+ • Eco Liga — asosiy menyudan olindi, endi "Reyting" ichida uchinchi bo'lim:
+   👤 O'quvchilar · 🏫 Sinflar · 🏅 Liga. Liga sahifasida ham menyuda "Reyting"
+   yonib turadi.
+ • Green Flag — butunlay olib tashlandi: menyudan, admin paneldan, hisobotdan.
+   Eski /green-flag havolasi bosh sahifaga o'tadi. Admin "Hisobot (PDF)" endi
+   umumiy "Maktab hisoboti" (recycling, tadqiqot, tadbir, volontyorlik).
+ • Volontyorlar — asosiy menyudan olindi. Volontyor (admin rolini bergan
+   o'quvchi) profilida "🤝 Volontyor · N soat" belgisi va "Volontyor ishlarim"
+   kartasi turadi — ish soatini o'sha yerdan yozadi. Admin tomoni o'zgarmadi.
+ • EcoShop yaxshilandi:
+   – XP, EcoCoin va o'yin tangasi farqi tushuntirildi; buyurtma bosqichlari aniq;
+   – "Olishim mumkin" filtri va har bir mukofotga qancha to'planganini ko'rsatuvchi chiziq;
+   – buyurtma topshirilganda o'quvchiga "🎉 topshirildi" xabari;
+   – do'kon bo'sh bo'lsa, admin bir bosishda 6 ta namuna mukofot qo'shadi
+     (Admin → EcoShop → Mahsulotlar), keyin narx/sonini o'zgartiradi.
+   – Server tomoni (EcoCoin hisobi, ikki marta sotib olishdan himoya) avvalgidek.
 
-3) GITHUB — FAYLLAR
-   Bu arxivdagi papkalarni (app, components, lib, supabase) papka
-   tuzilmasi bilan "Add files via upload" orqali yuklang — eski
-   fayllar ustidan yoziladi. package.json o'zgarmadi (yangi paket yo'q).
-   Cloudflare o'zi qayta yig'adi (1–3 daqiqa).
+TEKSHIRUV (14-dekabr)
+ • TypeScript va ESLint: 0 xato. Cloudflare build: muvaffaqiyatli. npm audit: 0 zaiflik.
+ • Server testlari: 103+26+14+11+31 (sayt) va 131 (o'yin) — hammasi o'tdi;
+   SQL fayllar eski bazaga 2 marta xatosiz qo'yildi.
+ • Xarita testlari 49/49.
+ • Kompyuter (1440) va telefon (390): bosh sahifa, reyting 3 bo'limi, liga,
+   do'kon, profil, hisobot, admin do'kon — xato yo'q.
+ • 21 sahifa va 11 ta oynada yozish maydonlari to'liq yoziladi; telefonda chat ishlaydi.
+ • Pixel Olami: 19 ta holat (ekish, sug'orish, portal, bozor, politsiya...) — xato yo'q.
+ • Maxfiy kalit yoki .env fayl arxivda yo'q.
 
-4) IXTIYORIY TOZALASH
-   Eski o'yin fayllari endi ishlatilmaydi, GitHub'da o'chirib yuborsangiz
-   bo'ladi: lib/ecocity/ va components/ecocity/ papkalari.
-   (O'chirmasangiz ham sayt ishlayveradi.)
-
-5) TEKSHIRISH
-   • /game — o'quvchi akkaunti bilan kiring: Timo 60 soniyalik o'rgatuvchi,
-     uy, 6 paykal, sinfdoshlar, portal → maktab maydoni.
-   • /admin/game-monitor — Eco Team: ko'rinmas kuzatuv, jonli chat,
-     signallar (5 daqiqada ko'rilmasa qizil), avatar navbati, politsiya,
-     anti-cheat radari, global hodisalar, tizim holati.
-
-XAVFSIZLIK (nima qilindi)
-   • Tanga/XP/energiya/hosil/xarid/saylov/qamoq — faqat server
-     funksiyalarida, qator qulfi bilan. Brauzerdan jadvalga to'g'ridan-
-     to'g'ri yozib bo'lmaydi (123 ta avtomatik test).
-   • Kunlik chegara: 50 energiya, o'yindan 50 XP va 30 tanga.
-     Haqiqiy eko-vazifa tasdiqlansa: +100 XP, +60 tanga, +30 energiya,
-     1 Oltin urug' (chegarasiz).
-   • Tun (22:00–06:00 Toshkent): dehqonchilik yopiq. 45 daqiqadan keyin
-     Timo dam olishni eslatadi.
-   • Chat: 60 belgi, 3 soniya kutish, so'kinish filtri (lotin/kirill,
-     "a.h.m.0.q" kabi yashirilganini ham), telefon/havola/@username
-     bloklanadi, 3 ta shikoyat → xabar yashiriladi.
-   • Avatar rasmi qurilmaning o'zida 16×24 pikselga aylantiriladi —
-     asl rasm serverga ketmaydi; Eco Team tasdiqlamaguncha boshqalarga
-     ko'rinmaydi. Server faqat haqiqiy 16×24 PNG qabul qiladi.
-   • Har kim faqat o'z sinfi/maktabi xonasini ko'radi; oddiy admin faqat
-     o'z maktabini, bosh admin hammasini.
-   • Politsiya faqat tizim qayd etgan dalil bo'yicha, qamoq 1–15 daqiqa,
-     admin bekor qila oladi; 2 ta noto'g'ri qamash — nishon olinadi.
-   • Anti-cheat faqat BELGI qo'yadi, avtomatik jazolamaydi (maktabda
-     hamma bitta internet IP'da — shuning uchun qurilma ID ishlatiladi).
-   • Ma'lum cheklov: jonli harakat koordinatalarini Supabase Realtime
-     yuboruvchi nomidan tasdiqlamaydi. Shuning uchun o'yin faqat
-     sinf/maktab ro'yxatidagi o'quvchilarni ko'rsatadi, ism va rasmni
-     serverdan oladi, sakrashlarni silliqlaydi. Chat, tanga va boshqa
-     hamma muhim narsa server orqali — soxtalashtirib bo'lmaydi.
-   • service_role kalitini hech qachon saytga, GitHub'ga yoki Telegramga
-     qo'ymang.
-
-TEKSHIRUVDA TOPILIB TUZATILGANLAR
-   • Xona nomini biroz o'zgartirib (masalan kichik harf yoki qo'shimcha
-     qism bilan) adminlar ko'rmaydigan "yashirin chat xonasi" ochish
-     mumkin edi — endi faqat to'g'ri nomli xonalar ishlaydi.
-   • Bir vaqtda bir nechta sinfdosh sug'orsa, "kuniga 3 yordamchi"
-     chegarasidan oshib ketishi mumkin edi — endi qulf bilan sanaladi.
-   • Portal ustida turganda u har kadrda qayta ishga tushardi (sinfi yo'q
-     o'quvchida xabar to'xtovsiz chiqardi) — endi 2 soniya kutadi.
-   • Yangi kirgan sinfdosh sizni haqiqiy joyingizda emas, eshik oldida
-     ko'rardi — endi joyingiz darhol yuboriladi.
-   • Kimdir jonli kanalga signal yog'dirsa, hammaning brauzeri bazani
-     tez-tez so'rardi — endi ko'pi bilan 3 soniyada bir marta.
-   • Yurak urishi har chat almashtirganda qayta yuborilardi — ajratildi.
-   • Qo'shimcha tekshirildi: o'quvchi o'zini o'zi "tasdiqlab" soxta
-     mukofot ololmaydi; tadqiqot chop etilsa mukofot keladi; 4-qonun
-     jazosidan keyin o'quvchi hokim bo'la olmaydi; spam bloklanadi.
-
-FAYLLAR VA SHA-256
+SHA-256
 1613e6c1db1123f2fcb486b14ba6d896909e5dddb5866fc2d6506efbfb19aed6  ./app/(site)/game/page.tsx
+ed0dbcd46bd022eade03717d0ad95fc5f2342b078822b90c0fc5e1fdee13d2f0  ./app/(site)/green-flag/page.tsx
+5c6eb2610d92232fc08fe8fd2c2141adef691535d8d56aa5853d1c6023d2ed19  ./app/(site)/league/page.tsx
+f58de1230e253b2c6aa6af82e1981a88a8974a380c0c513799fa8fd24320e1a3  ./app/(site)/profile/page.tsx
+d9a7d853a5d0c77d008c4aa8a8dbd38a2575250606b306f8c72d99cb9b1c2518  ./app/(site)/shop/page.tsx
 da3bcc916a33692a68063a430c5886c67f8c124bc3f18db559a603e100f1bdfa  ./app/admin/game-monitor/page.tsx
+797b56cbaa1c0c09e48e05602f111d5f721344ed691a5eda7f578b947e54b387  ./app/admin/greenflag/page.tsx
+ee81e84bf8637a203a90dedcf59c91ed6cc8455d3e950d0aa918d8ad99eca1df  ./app/admin/report/page.tsx
+6f2dd28754f09dd762218057c4ba8b14efe2e652e455bde6d4fc0b10135f7a73  ./app/admin/shop/page.tsx
 82d4d6feb409f55b55b742591fd6804b736a681aa7ec23149fd9b7e850ff2071  ./app/globals.css
-cc937b5fec747c96fab9a0e1ddf4d3cbc87ac8913571bad775b2fdd931606865  ./components/NavIcon.tsx
-fb3aee367b80d7bd4a7f9273fa75cb768708222053d0b66780e4e2601e8d7656  ./components/admin/AdminShell.tsx
+03451a7b96114f0f37b7070c480ecca36b9f7a556efcdf84c960237193609dc5  ./components/BottomDock.tsx
+7c2186da6e94e6fe3cc47c12089ccdbb7960ed5f694bd460367e1f424d838661  ./components/NavIcon.tsx
+3d361f48679c026ea87939d06795b8fbb2c20e4a127a5dcde793010d9643ff14  ./components/Podium.tsx
+4bc6c78f72ed3a60c4cfdee594760752fe7336744f8d5ef9249754b7d820ffe4  ./components/admin/AdminShell.tsx
+3b183968df1232873d3bce62225d0d34d010c642cf3582a33955a89c25bf5283  ./components/brand.tsx
 8e03e1d27da21ace175172fe21ed83438336d73a0a18684290310c8a6449aad5  ./components/demo/DemoApp.tsx
-7e8511894b41d9e60b7f940cb5f392091fcecad625e3161585b3eaf5ff8f4d74  ./components/pixel/Panels.tsx
-18a45a2e2808a3f4e9f5e54ad2b2fa2cc3d510a7c18b54364b2c4c2496fbec65  ./components/pixel/PixelGame.tsx
-c3f33d450f2b2c204b78d749e6fdd6641c3ba8bfe68e84919c30c0207e479cba  ./components/pixel/Spectator.tsx
+8ae49213b0efad0bd7c59ba774a318bf5c8fc30381ed56d0d1ef7d2a44375b93  ./components/pixel/Panels.tsx
+0366d7f8a9e20e397773f8d7e0f72d2502f9a15ca91b169a0e4d2fe226f6cabc  ./components/pixel/PixelGame.tsx
+1304faf51cfcf22cbd1b16a650d6e32af8f0acc8f3bc7a7a59435a267979728e  ./components/pixel/Spectator.tsx
+61179006a15d4290e4639ba24cdd0438d9abf0136b3c7a7b35f0a310a7c359e1  ./components/ui.tsx
 8b118c0401a80d1a03ed52c0242a9c4064e44557f5f96040cf55d26f69941900  ./lib/demo-client.ts
-e952b60b7a3226dcde484eb38e270adf7bae8d0beba7f86eb693d132ad8fc75b  ./lib/pixel/art.ts
-342c693b86dd50e8b0a36862186e2a8b7f9616ee896e1432356deeb6e6071f5a  ./lib/pixel/demo-game.ts
-8a6a044feb5f3317a5bc41bd6cd6814728ef8da4b9f828c867d6a49c57a96567  ./lib/pixel/engine.ts
-f1cc4f37effd161b4fb180413451fdd5e0ea1e91e44dd35c54006dcf8a807246  ./lib/pixel/net.ts
-1875ed80784b735cc7253da47906f0cbad20e45de1a3f9b079d10a0de6ac033d  ./lib/pixel/world.ts
+67a27972f83f6cfab8b8c05f6e30681186363b67216269ed8cbe9bc90a50bf1c  ./lib/pixel/art.ts
+6f7325e770575c6a95fe0a20d878ae1bc1e4510844cbf6370c1aa7edba74da31  ./lib/pixel/demo-game.ts
+77b788f284d91fe96c9e170a38e1dcdcb9810199aa98f26ad3eae9e97c2551ab  ./lib/pixel/engine.ts
+c6dc041c44b53f929b80fa536846bc4845d8feb38664881b9a8d44223243ea5a  ./lib/pixel/net.ts
+2622eb12df434d908a5f96325001d3662a70b4cb3e64de88e2299c565f466e00  ./lib/pixel/sfx.ts
+474be0459611b256734cbe5ded7376e6f9f7ea30eacef75baecd49d9f810d624  ./lib/pixel/world.ts
 1cb5fa44b3a0e94b02828ea82a2d5bb72dc218c589ed74005aeb944e6ca9f976  ./supabase/migrations/20261213_pixel_olami.sql
-7ec13b73d5975db87a28aad90318bb519867c7edc559939846b4e109fae5eb28  ./supabase/schema.sql
+149fb0ea51ccfc260df54a703af5fc76973bc688e8997dd38e789d56af0db92f  ./supabase/migrations/20261213b_pixel_garderob.sql
+485d10e4255b74e69335f5399db73b03324abfdeb58fca13a5d9a28fd04a861b  ./supabase/schema.sql

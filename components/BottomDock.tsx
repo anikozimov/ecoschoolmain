@@ -17,7 +17,7 @@ import EffectsToggle from "./EffectsToggle";
  *  - Faol bo'lim ostida sirpanuvchi yorug' belgi, bosilganda to'lqin
  */
 const HOME = { href: "/", label: "Bosh sahifa", short: "Bosh", icon: "🏠" };
-const MOBILE_MAIN = ["/challenges", "/timo", "/leaderboard"];
+const MOBILE_MAIN = ["/challenges", "/game", "/leaderboard"];
 const SHORT: Record<string, string> = {
   "/challenges": "Challenge",
   "/recycling": "Recycling",
@@ -29,7 +29,7 @@ const SHORT: Record<string, string> = {
   "/league": "Liga",
   "/shop": "Do‘kon",
   "/green-flag": "Green Flag",
-  "/game": "O‘yin",
+  "/game": "Timo",
   "/timo": "Timo",
   "/volunteer": "Volontyor",
 };
@@ -58,7 +58,13 @@ export default function BottomDock() {
   const mobRef = useRef<HTMLDivElement>(null);
 
   const isActive = useCallback(
-    (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/")),
+    (href: string) =>
+      href === "/"
+        ? pathname === "/"
+        : pathname === href ||
+          pathname.startsWith(href + "/") ||
+          // Reyting bo'limi ichidagi Sinflar va Liga sahifalari
+          (href === "/leaderboard" && (pathname.startsWith("/class-leaderboard") || pathname.startsWith("/league"))),
     [pathname]
   );
 
@@ -118,7 +124,7 @@ export default function BottomDock() {
 
   const mobileMain = [HOME, ...NAV.filter((n) => MOBILE_MAIN.includes(n.href))];
   const mobileRest = NAV.filter((n) => !MOBILE_MAIN.includes(n.href));
-  const moreActive = mobileRest.some((n) => isActive(n.href)) || pathname.startsWith("/class-leaderboard");
+  const moreActive = mobileRest.some((n) => isActive(n.href));
 
   return (
     <>
@@ -223,7 +229,7 @@ export default function BottomDock() {
               aria-label="Boshqa bo‘limlar"
             >
               <div className="grid grid-cols-3 gap-2.5">
-                {[...mobileRest, { href: "/class-leaderboard", label: "Sinflar bellashuvi", icon: "🏫" }].map((item, i) => {
+                {mobileRest.map((item, i) => {
                   const active = isActive(item.href);
                   return (
                     <Link

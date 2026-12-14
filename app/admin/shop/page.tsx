@@ -101,6 +101,23 @@ export default function AdminShopPage() {
     refreshCounts();
   }
 
+  // Bo'sh do'kon uchun tayyor mukofotlar — keyin tahrirlash mumkin
+  async function seed() {
+    setBusy(true);
+    const rows = [
+      { title: "ECO SCHOOL faxriy yorlig‘i", description: "Maktab yig‘ilishida topshiriladigan bosma yorliq.", icon: "🎖️", price: 40, stock: null, for_class: false },
+      { title: "Eko-daftar", description: "Qayta ishlangan qog‘ozdan daftar.", icon: "📒", price: 60, stock: 20, for_class: false },
+      { title: "O‘z nomingiz bilan ko‘chat", description: "Maktab hovlisiga nomingiz yozilgan ko‘chat ekasiz.", icon: "🌱", price: 80, stock: 10, for_class: false },
+      { title: "Qayta ishlatiladigan suv idishi", description: "Plastik butilkalar o‘rniga.", icon: "🥤", price: 120, stock: 10, for_class: false },
+      { title: "Eko-ekskursiyaga yo‘llanma", description: "Tabiat qo‘riqxonasi yoki qayta ishlash zavodiga sayohat.", icon: "🎟️", price: 200, stock: 5, for_class: false },
+      { title: "Sinf uchun ochiq havoda dars", description: "Butun sinfingiz uchun bir dars tabiat qo‘ynida.", icon: "🏞️", price: 300, stock: null, for_class: true },
+    ].map((r, i) => ({ ...r, active: true, sort_order: i + 1 }));
+    const { error } = await supabase.from("shop_items").insert(rows);
+    setBusy(false);
+    setMessage(error ? { text: "Qo‘shib bo‘lmadi: " + error.message, error: true } : { text: "6 ta namuna mukofot qo‘shildi. Narx va sonini o‘zingizga moslang.", error: false });
+    load();
+  }
+
   async function removeItem() {
     if (!toDelete) return;
     setBusy(true);
@@ -172,7 +189,17 @@ export default function AdminShopPage() {
             </div>
           )
         ) : items.length === 0 ? (
-          <EmptyState icon="🎁" title="Mahsulot yo‘q" action={<button onClick={() => open()} className="btn btn-primary">+ Mahsulot qo‘shish</button>} />
+          <EmptyState
+            icon="🎁"
+            title="Mahsulot yo‘q"
+            text="O‘quvchilar EcoCoin bilan oladigan real mukofotlar. Tayyor namunalardan boshlashingiz mumkin."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <button onClick={seed} disabled={busy} className="btn btn-lime">✨ 6 ta namuna mukofot qo‘shish</button>
+                <button onClick={() => open()} className="btn btn-primary">+ O‘zim qo‘shaman</button>
+              </div>
+            }
+          />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {items.map((it) => (

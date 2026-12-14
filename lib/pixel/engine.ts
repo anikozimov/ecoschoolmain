@@ -4,11 +4,12 @@
  * shuning uchun grafika aniq, xira emas. Matnlar (ismlar, pufakchalar) ekran o'lchamida.
  */
 import * as A from "./art";
-import { collides, cropStage, findPath, G, type Resident, type Spot, type Title, type World } from "./world";
+import { collides, cropStage, findPath, G, type Obj, type Resident, type Spot, type Title, type World } from "./world";
+import { sfx } from "./sfx";
 
 export type Me = { id: string; name: string; avatar: A.Avatar; sprite: string | null; police: boolean };
-type Peer = { id: string; name: string; avatar: A.Avatar; sprite: string | null; police: boolean; x: number; y: number; rx: number; ry: number; d: A.Dir; m: boolean; seen: number };
-type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; kind: "dust" | "ripple" | "spark" | "drop" | "leaf" | "text" | "heart" | "smoke" | "fall"; text?: string; color?: string };
+type Peer = { id: string; name: string; avatar: A.Avatar; sprite: string | null; police: boolean; x: number; y: number; rx: number; ry: number; d: A.Dir; m: boolean; seen: number; fall?: number };
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; kind: "dust" | "ripple" | "spark" | "drop" | "leaf" | "text" | "heart" | "smoke" | "fall" | "print" | "petal" | "fly" | "item" | "glint"; text?: string; color?: string; img?: CanvasImageSource };
 type Critter = { kind: string; x: number; y: number; tx: number; ty: number; vx: number; vy: number; t: number; flee: number; home?: { x: number; y: number } };
 type Bubble = { text: string; until: number };
 
@@ -20,6 +21,8 @@ export type GameOpts = {
   onMove?: (x: number, y: number, d: number, moving: boolean) => void;
   onTapPeer?: (id: string) => void;
   onPlace?: (dx: number, dy: number) => void;
+  /** Boshqalarga ham ko'rinadigan effekt (masalan, yiqilish) */
+  onEffect?: (k: string, d?: number) => void;
 };
 
 export type WorldData = {
@@ -53,7 +56,7 @@ export class Game {
   private dragging: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
   world: World | null = null;
   data: WorldData = {};
-  me: (Me & { x: number; y: number; d: A.Dir; moving: boolean; path: [number, number][]; then?: Spot | null; frozen?: boolean }) | null = null;
+  me: (Me & { x: number; y: number; d: A.Dir; moving: boolean; path: [number, number][]; then?: Spot | null; frozen?: boolean; fall?: number; moveT?: number }) | null = null;
   private peers = new Map<string, Peer>();
   private online = new Set<string>();
   private bubbles = new Map<string, Bubble>();
@@ -67,6 +70,22 @@ export class Game {
   private dustT = 0;
   private ambT = 0;
   private portalCd = 0;
+  private stuckT = 0;
+  private obst = new Map<number, { kind: string; o?: Obj }>();
+  private shakes = new Map<Obj, number>();
+  private quake = 0;
+  private bumpCd = 0;
+  private idleT = 0;
+  private petCd = 0;
+  private padT = 0;
+  private stepSide = 1;
+  private reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  private clouds = [0, 1, 2, 3].map((i) => ({ x: i * 230 + Math.random() * 80, y: Math.random() * 400, r: 50 + Math.random() * 40 }));
+  private zoom = 0;
+  private baseScale = 3;
+  private touches = new Map<number, { x: number; y: number }>();
+  private pinch = 0;
+  onZoom?: (level: number, min: number, max: number) => void;
   private vig: { w: number; h: number; g: CanvasGradient } | null = null;
   private placing = false;
   private target: { tx: number; ty: number; t: number } | null = null;
@@ -88,7 +107,17 @@ export class Game {
     canvas.addEventListener("pointerdown", this.pDown);
     canvas.addEventListener("pointermove", this.pMove);
     canvas.addEventListener("pointerup", this.pUp);
-    canvas.addEventListener("pointercancel", () => (this.dragging = null));
+    canvas.addEventListener("pointercancel", (e) => {
+      this.dragging = null;
+      this.touches.delete(e.pointerId);
+    });
+    canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    try {
+      const z = Number(localStorage.getItem("pixel-zoom"));
+      if (Number.isFinite(z)) this.zoom = Math.max(-6, Math.min(6, Math.round(z)));
+    } catch {
+      /* e'tiborsiz */
+    }
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     this.resize();
@@ -103,6 +132,7 @@ export class Game {
     this.canvas.removeEventListener("pointerdown", this.pDown);
     this.canvas.removeEventListener("pointermove", this.pMove);
     this.canvas.removeEventListener("pointerup", this.pUp);
+    this.canvas.removeEventListener("wheel", this.onWheel);
     this.ro.disconnect();
   }
 
@@ -121,6 +151,7 @@ export class Game {
   setWorld(w: World, keepPos = false) {
     const prev = this.world;
     this.world = w;
+    this.buildObstacles();
     this.groundCache = null;
     if (this.me && (!keepPos || !prev || prev.kind !== w.kind)) {
       this.me.x = w.spawn.tx * 16 + 8;
@@ -137,6 +168,20 @@ export class Game {
       this.critters = [];
       this.parts = [];
     }
+  }
+
+  private buildObstacles() {
+    const w = this.world!;
+    const m = new Map<number, { kind: string; o?: Obj }>();
+    const put = (tx: number, ty: number, kind: string, o?: Obj) => tx >= 0 && ty >= 0 && tx < w.w && ty < w.h && m.set(ty * w.w + tx, { kind, o });
+    for (const o of w.objs) {
+      if (o.kind === "tree") put(Math.round((o.x + 8) / 16), Math.round((o.y + 24) / 16), "tree", o);
+      else if (o.kind === "bush") put(Math.round(o.x / 16), Math.round(o.y / 16), "bush", o);
+      else if (o.kind === "rock") put(Math.round(o.x / 16), Math.round(o.y / 16), "rock", o);
+      else if (o.kind === "fence") put(Math.round(o.x / 16), Math.round((o.y + 4) / 16), "fence", o);
+    }
+    for (let i = 0; i < w.ground.length; i++) if (w.ground[i] === G.water && !m.has(i)) m.set(i, { kind: "water" });
+    this.obst = m;
   }
 
   setData(d: WorldData) {
@@ -215,6 +260,139 @@ export class Game {
     if (text) this.parts.push({ x, y: y - 14, vx: 0, vy: -18, life: 0, max: 1.6, kind: "text", text, color: kind === "bad" ? "#c8402a" : "#1f7a45" });
   }
 
+  /** Boshqa o'yinchi yiqildi (tarmoqdan) */
+  peerTrip(id: string, d?: number) {
+    const p = this.peers.get(id);
+    if (!p) return;
+    p.fall = performance.now();
+    if (d !== undefined) p.d = ((d | 0) & 3) as A.Dir;
+    this.burst(p.rx, p.ry, 8, "dust");
+    if (Math.hypot((this.me?.x ?? 0) - p.rx, (this.me?.y ?? 0) - p.ry) < 160) sfx.trip();
+  }
+
+  /** O'zi yiqilish: toshga qoqilganda */
+  private trip() {
+    const me = this.me!;
+    me.fall = performance.now();
+    me.path = [];
+    this.target = null;
+    this.burst(me.x, me.y, 10, "dust");
+    this.parts.push({ x: me.x, y: me.y - 30, vx: 0, vy: -14, life: 0, max: 1.3, kind: "text", text: ["Voy!", "Uh!", "Oyog'im!", "Ehtiyot bo'l!"][Math.floor(Math.random() * 4)], color: "#c8402a" });
+    if (!this.reduced) this.quake = 0.3;
+    sfx.trip();
+    this.opts.onEffect?.("trip", me.d);
+  }
+
+  private burst(x: number, y: number, n: number, kind: "dust" | "leaf" | "spark", color?: string) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 15 + Math.random() * 30;
+      this.parts.push({ x: x + Math.cos(a) * 3, y: y - 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5 - (kind === "dust" ? 6 : 20), life: 0, max: 0.5 + Math.random() * 0.4, kind, color });
+    }
+  }
+
+  /** Unvon egalari: Prezident, Hokim, Politsiya */
+  private titles = new Map<string, "prezident" | "hokim">();
+  setTitles(list: { kind: string; student_id: string }[]) {
+    this.titles.clear();
+    for (const t of list) if (t.kind === "hokim" && !this.titles.has(t.student_id)) this.titles.set(t.student_id, "hokim");
+    for (const t of list) if (t.kind === "prezident") this.titles.set(t.student_id, "prezident");
+  }
+
+  /** Maxsus kiyim: Prezident — toj va qizil plash, Hokim — do'ppi va yashil lenta, Politsiya — furajka */
+  private costume(v: CanvasRenderingContext2D, role: string, X: number, Y: number, b: number, d: A.Dir, layer: "back" | "front") {
+    const p = (x: number, y: number, w: number, h: number, c: string) => {
+      v.fillStyle = c;
+      v.fillRect(X + x, Y + y, w, h);
+    };
+    const hy = 1 + b, ty = 12 + b;
+    const side = d === 2 || d === 3, flip = d === 3;
+    const sx = (x: number, w = 1) => (flip ? 16 - x - w : x);
+    if (role === "prezident") {
+      const R = "#b8241c", RD = "#7e140f", G = "#f5c542", GD = "#c9921a";
+      if (layer === "back") {
+        // plash tana orqasida
+        if (side) {
+          p(sx(9, 4), ty, 4, 9, R);
+          p(sx(12), ty + 1, 1, 8, RD);
+          p(sx(9, 4), ty + 8, 4, 1, G);
+        } else {
+          p(2, ty, 2, 9, R);
+          p(12, ty, 2, 9, RD);
+          p(2, ty + 8, 2, 1, G);
+          p(12, ty + 8, 2, 1, G);
+        }
+        return;
+      }
+      if (d === 1) {
+        p(3, ty, 10, 9, R);
+        p(10, ty, 3, 9, RD);
+        p(3, ty + 8, 10, 1, G);
+        p(5, ty + 1, 1, 6, "#d8443a");
+      } else if (!side) {
+        // oltin lenta
+        for (let i = 0; i < 5; i++) p(5 + i, ty + i, 1, 1, i % 2 ? GD : G);
+        p(8, ty + 1, 1, 1, G);
+      }
+      // toj
+      p(4, hy - 2, 8, 2, G);
+      p(4, hy - 1, 8, 1, GD);
+      p(4, hy - 4, 1, 2, G);
+      p(7, hy - 5, 2, 3, G);
+      p(11, hy - 4, 1, 2, G);
+      p(7, hy - 2, 2, 1, "#e2412f");
+      p(5, hy - 2, 1, 1, "#4f8ad8");
+      p(10, hy - 2, 1, 1, "#4f8ad8");
+      p(7, hy - 5, 1, 1, "#fff6c8");
+    } else if (role === "hokim") {
+      if (layer === "back") return;
+      // do'ppi (o'zbek bosh kiyimi): qora, oq naqshli
+      const K = "#1c1a20", W = "#f2efe6";
+      p(4, hy - 2, 8, 3, K);
+      p(5, hy - 3, 6, 1, K);
+      p(5, hy - 1, 1, 1, W);
+      p(8, hy - 1, 1, 1, W);
+      p(10, hy - 1, 1, 1, W);
+      p(6, hy - 2, 1, 1, W);
+      p(9, hy - 2, 1, 1, W);
+      p(4, hy, 8, 1, "#3a3640");
+      if (!side && d !== 1) {
+        for (let i = 0; i < 5; i++) p(5 + i, ty + i, 1, 1, i % 2 ? "#1f6636" : "#3fbf6a");
+        p(9, ty + 1, 2, 2, "#f5c542");
+      }
+    } else if (role === "police") {
+      if (layer === "back") return;
+      const B = "#1f3f86", BD = "#142a5c";
+      p(3, hy - 2, 10, 3, B);
+      p(4, hy - 3, 8, 1, B);
+      p(3, hy, 10, 1, BD);
+      if (side) p(sx(1, 4), hy + 1, 4, 1, "#0d1a3a");
+      else if (d === 0) p(4, hy + 1, 8, 1, "#0d1a3a");
+      if (d !== 1) {
+        p(7, hy - 2, 2, 2, "#f5c542");
+        if (!side) p(10, ty + 1, 1, 2, "#f5c542");
+      }
+    }
+  }
+
+  /** Yangi daraja: rangli mushaklar */
+  celebrate(text = "Yangi daraja!") {
+    const me = this.me;
+    if (!me) return;
+    const cols = ["#f5c542", "#f08bb4", "#7fd65a", "#9fc2ff", "#ff9a5a", "#ffffff"];
+    for (let k = 0; k < 3; k++)
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2, sp = 40 + k * 22;
+        this.parts.push({ x: me.x, y: me.y - 14 - k * 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: -k * 0.15, max: 1.2, kind: "spark", color: cols[(i + k) % cols.length] });
+      }
+    this.parts.push({ x: me.x, y: me.y - 34, vx: 0, vy: -10, life: 0, max: 2.2, kind: "text", text: `⭐ ${text}`, color: "#1f7a45" });
+    sfx.reward();
+  }
+
+  /** Hosil yoki buyum yuqoriga sakrab chiqadi */
+  pop(img: CanvasImageSource, tx: number, ty: number) {
+    this.parts.push({ x: tx * 16 + 8, y: ty * 16 + 6, vx: (Math.random() - 0.5) * 20, vy: -70, life: 0, max: 1.1, kind: "item", img });
+  }
+
   emote(id: string) {
     const p = id === this.me?.id ? { x: this.me.x, y: this.me.y } : this.peers.get(id) ? { x: this.peers.get(id)!.rx, y: this.peers.get(id)!.ry } : null;
     if (p) this.parts.push({ x: p.x, y: p.y - 30, vx: 0, vy: -14, life: 0, max: 1.4, kind: "heart" });
@@ -242,6 +420,16 @@ export class Game {
     }
   }
 
+  /** Paykalning hozirgi holati: "empty" | "grow" | "water" | "ready" */
+  plotState(owner: string, slot: number): string {
+    const r = this.data.residents?.find((x) => x.id === owner);
+    const p = r?.plots?.find((q) => q.slot === slot);
+    if (!p?.crop) return "empty";
+    const st = cropStage(p, this.now());
+    if (st === 3) return "ready";
+    return p.watered || this.data.rain ? "grow" : "water";
+  }
+
   interact() {
     if (this.nearSpot) this.opts.onInteract?.(this.nearSpot);
   }
@@ -256,6 +444,10 @@ export class Game {
     const el = e.target as HTMLElement | null;
     if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
     const k = e.key.toLowerCase();
+    if (k === "shift") {
+      if (down) this.keys.add(k);
+      else this.keys.delete(k);
+    }
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
       e.preventDefault();
       if (down) {
@@ -263,6 +455,8 @@ export class Game {
         if (this.me) this.me.path = [];
       } else this.keys.delete(k);
     }
+    if (down && (k === "+" || k === "=")) this.zoomBy(1);
+    if (down && (k === "-" || k === "_")) this.zoomBy(-1);
     if (down && (k === "e" || k === " " || k === "enter")) {
       if (k === " ") e.preventDefault();
       this.interact();
@@ -276,11 +470,28 @@ export class Game {
   }
 
   private pDown = (ev: PointerEvent) => {
+    this.touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (this.touches.size === 2) {
+      const [a, b] = [...this.touches.values()];
+      this.pinch = Math.hypot(a.x - b.x, a.y - b.y);
+      if (this.dragging) this.dragging.moved = true; // ikki barmoq — bosish emas
+      return;
+    }
     const p = this.toWorld(ev);
     this.dragging = { x: p.sx, y: p.sy, cx: this.cam.x, cy: this.cam.y, moved: false };
     this.canvas.setPointerCapture?.(ev.pointerId);
   };
   private pMove = (ev: PointerEvent) => {
+    if (this.touches.has(ev.pointerId)) this.touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (this.touches.size === 2) {
+      const [a, b] = [...this.touches.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (Math.abs(dist - this.pinch) > 60) {
+        this.zoomBy(dist > this.pinch ? 1 : -1);
+        this.pinch = dist;
+      }
+      return;
+    }
     if (!this.dragging) return;
     const p = this.toWorld(ev);
     const dx = p.sx - this.dragging.x, dy = p.sy - this.dragging.y;
@@ -291,6 +502,12 @@ export class Game {
     }
   };
   private pUp = (ev: PointerEvent) => {
+    const multi = this.touches.size > 1;
+    this.touches.delete(ev.pointerId);
+    if (multi) {
+      this.dragging = null;
+      return;
+    }
     const d = this.dragging;
     this.dragging = null;
     if (!d || d.moved || !this.world) return;
@@ -332,8 +549,10 @@ export class Game {
     const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
     this.canvas.width = W;
     this.canvas.height = H;
-    const tiles = r.width < 520 ? 11 : r.width < 900 ? 14 : 18;
-    this.scale = Math.max(1, Math.floor(W / (tiles * 16)));
+    // Eni ham, bo'yi ham hisobga olinadi — keng ekranda ham juda yaqin bo'lib qolmaydi
+    const tw = r.width < 520 ? 11 : r.width < 900 ? 15 : 22, th = r.height < 560 ? 9 : 13;
+    this.baseScale = Math.max(1, Math.min(Math.floor(W / (tw * 16)), Math.floor(H / (th * 16))));
+    this.scale = Math.max(1, Math.min(10, this.baseScale + this.zoom));
     this.vw = Math.ceil(W / this.scale);
     this.vh = Math.ceil(H / this.scale);
     this.view.width = this.vw;
@@ -342,7 +561,35 @@ export class Game {
     this.light.height = this.vh;
     this.ctx.imageSmoothingEnabled = false;
     this.vctx.imageSmoothingEnabled = false;
+    this.onZoom?.(this.scale, 1, 10);
   }
+
+  // ─────────────── YAQINLASHTIRISH / UZOQLASHTIRISH ───────────────
+  setZoom(z: number) {
+    const target = Math.max(1, Math.min(10, this.baseScale + Math.round(z)));
+    this.zoom = target - this.baseScale;
+    const cx = this.cam.x + this.vw / 2, cy = this.cam.y + this.vh / 2;
+    this.resize();
+    this.cam.x = cx - this.vw / 2;
+    this.cam.y = cy - this.vh / 2;
+    try {
+      localStorage.setItem("pixel-zoom", String(this.zoom));
+    } catch {
+      /* e'tiborsiz */
+    }
+  }
+  zoomBy(d: number) {
+    this.setZoom(this.zoom + d);
+  }
+  private onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    if (Math.abs(e.deltaY) < 4) return;
+    const now = performance.now();
+    if (now - this.wheelT < 120) return;
+    this.wheelT = now;
+    this.zoomBy(e.deltaY < 0 ? 1 : -1);
+  };
+  private wheelT = 0;
 
   // ─────────────── TABIAT ───────────────
   private spawnCritters() {
@@ -389,7 +636,11 @@ export class Game {
         c.tx = c.x + Math.cos(a) * 60;
         c.ty = c.y + Math.sin(a) * 60;
       }
-      if (c.t <= 0) {
+      if (c.kind === "butterfly" && this.me && this.idleT > 4 && Math.hypot(this.me.x - c.x, this.me.y - c.y) < 90) {
+        c.tx = this.me.x + 3;
+        c.ty = this.me.y - 18;
+        c.t = 1;
+      } else if (c.t <= 0) {
         c.t = 1 + Math.random() * 3;
         const r = c.kind === "butterfly" ? 40 : c.kind === "duck" ? 50 : 70;
         c.tx = (c.home?.x ?? c.x) + (Math.random() - 0.5) * r * 2;
@@ -432,7 +683,9 @@ export class Game {
     const me = this.me;
     if (me) {
       let vx = 0, vy = 0;
-      if (!me.frozen) {
+      const falling = me.fall !== undefined && performance.now() - me.fall < 1150;
+      if (!falling) me.fall = undefined;
+      if (!me.frozen && !falling) {
         if (this.keys.has("a") || this.keys.has("arrowleft")) vx -= 1;
         if (this.keys.has("d") || this.keys.has("arrowright")) vx += 1;
         if (this.keys.has("w") || this.keys.has("arrowup")) vy -= 1;
@@ -461,18 +714,58 @@ export class Game {
       }
       const len = Math.hypot(vx, vy);
       me.moving = len > 0.05;
+      this.padT = this.pad.x || this.pad.y ? this.padT + dt : 0;
+      const running = me.moving && (this.keys.has("shift") || this.padT > 1.2);
+      me.moveT = me.moving ? (me.moveT ?? 0) + dt : 0;
+      this.idleT = me.moving ? 0 : this.idleT + dt;
+      this.bumpCd = Math.max(0, this.bumpCd - dt);
       if (me.moving) {
-        const sp = SPEED * Math.min(1, len) * (this.data.festival ? 1.15 : 1);
+        const sp = SPEED * Math.min(1, len) * (this.data.festival ? 1.15 : 1) * (running ? 1.55 : 1);
         const mx = (vx / Math.max(1, len)) * sp * dt, my = (vy / Math.max(1, len)) * sp * dt;
+        const x0 = me.x, y0 = me.y;
         if (!collides(w, me.x + mx, me.y)) me.x += mx;
-        else if (me.path.length) me.path = [];
         if (!collides(w, me.x, me.y + my)) me.y += my;
-        else if (me.path.length) me.path = [];
+        // to'siqqa urilish: tosh — yiqitadi, daraxt/buta — silkinadi, suv — chayqaladi
+        if (this.bumpCd <= 0 && Math.abs(me.x - x0) + Math.abs(me.y - y0) < Math.hypot(mx, my) * 0.3) {
+          const fx = me.x + Math.sign(vx) * 8 * (Math.abs(vx) > 0.3 ? 1 : 0), fy = me.y - 2 + Math.sign(vy) * 7 * (Math.abs(vy) > 0.3 ? 1 : 0);
+          const hit = this.obst.get(Math.floor(fy / 16) * w.w + Math.floor(fx / 16));
+          if (hit) {
+            this.bumpCd = 0.9;
+            if (hit.kind === "rock" && (me.moveT ?? 0) > 0.25) this.trip();
+            else if (hit.kind === "tree" || hit.kind === "bush") {
+              if (hit.o) this.shakes.set(hit.o, 0.6);
+              const ox = hit.o ? hit.o.x + (hit.kind === "tree" ? 16 : 8) : fx, oy = hit.o ? hit.o.y + (hit.kind === "tree" ? 10 : 6) : fy;
+              const fruit = hit.o?.data?.t === "fruit";
+              for (let i = 0; i < (hit.kind === "tree" ? 6 : 4); i++) this.parts.push({ x: ox + (Math.random() - 0.5) * 20, y: oy + Math.random() * 8, vx: 0, vy: 10 + Math.random() * 8, life: 0, max: 2.5, kind: "fall", color: fruit && i === 0 ? (Number(hit.o?.data?.v) % 2 ? "#f0b43a" : "#e2412f") : i % 3 ? "#5cb85a" : "#3f9a47" });
+              sfx.leaves();
+            } else if (hit.kind === "water") {
+              for (let i = 0; i < 8; i++) this.parts.push({ x: fx, y: fy, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 30, life: 0, max: 0.6, kind: "spark", color: "#bfe4fb" });
+              this.parts.push({ x: fx, y: fy + 4, vx: 0, vy: 0, life: 0, max: 1.2, kind: "ripple" });
+              sfx.splash();
+            } else {
+              this.parts.push({ x: me.x + Math.sign(vx) * 6, y: me.y - 18, vx: 0, vy: -10, life: 0, max: 0.6, kind: "glint" });
+              sfx.bonk();
+            }
+          }
+        }
+        if (me.path.length) {
+          // burchakka ishqalansa ham yo'l davom etadi; 0,6 soniya joyidan siljimasa — to'xtaydi
+          if (Math.abs(me.x - x0) + Math.abs(me.y - y0) < 0.05) {
+            this.stuckT += dt;
+            if (this.stuckT > 0.6) {
+              me.path = [];
+              this.stuckT = 0;
+            }
+          } else this.stuckT = 0;
+        }
         me.d = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 2 : 3) : vy < 0 ? 1 : 0;
         this.dustT -= dt;
         if (this.dustT <= 0) {
-          this.dustT = 0.22;
+          this.dustT = running ? 0.12 : 0.22;
           const g = w.ground[Math.floor(me.y / 16) * w.w + Math.floor(me.x / 16)];
+          this.stepSide = -this.stepSide;
+          if (g === G.path || g === G.sand || g === G.soil) this.parts.push({ x: me.x + this.stepSide * 2, y: me.y, vx: 0, vy: 0, life: 0, max: 4, kind: "print", color: g === G.soil ? "rgba(40,20,10,.35)" : "rgba(120,90,50,.28)" });
+          if (g === G.flowers || (g === G.grass && Math.random() < 0.15)) this.parts.push({ x: me.x, y: me.y - 2, vx: (Math.random() - 0.5) * 20, vy: -18, life: 0, max: 0.9, kind: "petal", color: g === G.flowers ? ["#f08bb4", "#f7e26b", "#ffffff", "#9fc2ff"][Math.floor(Math.random() * 4)] : "#86d05a" });
           if (g === G.path || g === G.sand || g === G.soil) this.parts.push({ x: me.x + (Math.random() - 0.5) * 6, y: me.y, vx: (Math.random() - 0.5) * 8, vy: -6, life: 0, max: 0.5, kind: "dust" });
           if (g === G.bridge) this.parts.push({ x: me.x, y: me.y + 6, vx: 0, vy: 0, life: 0, max: 1, kind: "ripple" });
         }
@@ -483,6 +776,7 @@ export class Game {
       if (ptx === w.portal.tx && pty === w.portal.ty && !me.frozen && this.portalCd <= 0) {
         me.path = [];
         this.portalCd = 2; // har kadrda qayta ishga tushmasin
+        sfx.portal();
         this.opts.onPortal?.();
       }
       // yaqin nuqta
@@ -530,6 +824,39 @@ export class Game {
       p.ry += (p.y - p.ry) * k;
       if (performance.now() - p.seen > 1500) p.m = false;
     }
+    for (const [o, t] of this.shakes) {
+      if (t - dt <= 0) this.shakes.delete(o);
+      else this.shakes.set(o, t - dt);
+    }
+    // uy hayvoni yoniga borsangiz — yurakcha
+    if (this.me && w.kind === "class") {
+      this.petCd = Math.max(0, this.petCd - dt);
+      for (const lot of w.lots) {
+        const r = this.data.residents?.find((x) => x.id === lot.owner);
+        if (!r?.pet || this.petCd > 0) continue;
+        const ph = A.hash(lot.ox, lot.oy);
+        const px = (lot.ox + 1.5 + Math.sin(this.t * 0.4 + ph * 6) * 2.5 + 2.5) * 16 + 7, py = (lot.oy + 3) * 16 + 12 + Math.cos(this.t * 0.3 + ph * 4) * 4;
+        if (Math.hypot(this.me.x - px, this.me.y - py) < 14) {
+          this.petCd = 2.5;
+          this.parts.push({ x: px, y: py - 14, vx: 0, vy: -14, life: 0, max: 1.4, kind: "heart" });
+          sfx.pop();
+        }
+      }
+    }
+    this.quake = Math.max(0, this.quake - dt);
+    for (const c of this.clouds) {
+      c.x += dt * 6;
+      if (c.x - c.r > w.w * 16) c.x = -c.r * 2;
+    }
+    if (Math.random() < 0.25) {
+      const pp = w.portal;
+      this.parts.push({ x: pp.tx * 16 + 2 + Math.random() * 12, y: pp.ty * 16 - 16 + Math.random() * 20, vx: 0, vy: -12, life: 0, max: 0.9, kind: "spark", color: ["#a68be6", "#7fd6c4", "#ffffff"][Math.floor(Math.random() * 3)] });
+    }
+    for (const o of w.objs)
+      if (o.kind === "fountain" && Math.random() < 0.5) this.parts.push({ x: o.x + 22 + Math.random() * 4, y: o.y + 6, vx: (Math.random() - 0.5) * 30, vy: -25 - Math.random() * 15, life: 0, max: 0.9, kind: "spark", color: "#cfeeff" });
+    const dk = this.dark();
+    if (dk.a > 0.25 && this.parts.filter((p) => p.kind === "fly").length < 14 && Math.random() < 0.2)
+      this.parts.push({ x: this.cam.x + Math.random() * this.vw, y: this.cam.y + Math.random() * this.vh, vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8, life: 0, max: 5 + Math.random() * 4, kind: "fly" });
     // mo'ridan tutun, daraxtdan barglar
     this.ambT -= dt;
     if (this.ambT <= 0) {
@@ -544,6 +871,11 @@ export class Game {
     for (const p of this.parts) {
       p.life += dt;
       if (p.kind === "fall") p.vx = Math.sin(p.life * 3 + p.y * 0.1) * 12;
+      if (p.kind === "fly") {
+        p.vx += (Math.random() - 0.5) * 30 * dt;
+        p.vy += (Math.random() - 0.5) * 30 * dt;
+      }
+      if (p.kind === "item" || p.kind === "petal") p.vy += 140 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.kind === "spark" || p.kind === "leaf") p.vy += 120 * dt;
@@ -625,7 +957,8 @@ export class Game {
     const w = this.world!;
     if (!this.groundCache) this.buildGround();
     const v = this.vctx;
-    const cx = Math.round(this.cam.x), cy = Math.round(this.cam.y);
+    const qk = this.quake > 0 ? Math.round((Math.random() - 0.5) * 4 * (this.quake / 0.3)) : 0;
+    const cx = Math.round(this.cam.x) + qk, cy = Math.round(this.cam.y) + (this.quake > 0 ? Math.round((Math.random() - 0.5) * 3) : 0);
     v.setTransform(1, 0, 0, 1, 0, 0);
     v.fillStyle = "#2f6b3a";
     v.fillRect(0, 0, this.vw, this.vh);
@@ -701,12 +1034,21 @@ export class Game {
       switch (o.kind) {
         case "tree": {
           const img = A.tree(d.t as "oak", Number(d.v) % 4);
-          list.push({ y: o.y + 38, f: () => v.drawImage(img, o.x, o.y) });
+          const sk = this.shakes.get(o) ?? 0;
+          const sway = sk ? Math.round(Math.sin(this.t * 45) * 2 * sk) : 0;
+          list.push({ y: o.y + 38, f: () => {
+            if (!sway) return v.drawImage(img, o.x, o.y);
+            v.drawImage(img, 0, 0, 32, 26, o.x + sway, o.y, 32, 26);
+            v.drawImage(img, 0, 26, 32, 14, o.x, o.y + 26, 32, 14);
+          } });
           break;
         }
-        case "bush":
-          list.push({ y: o.y + 14, f: () => v.drawImage(A.bush(Number(d.v)), o.x, o.y) });
+        case "bush": {
+          const sk = this.shakes.get(o) ?? 0;
+          const sway = sk ? Math.round(Math.sin(this.t * 50) * 1.5 * sk) : 0;
+          list.push({ y: o.y + 14, f: () => v.drawImage(A.bush(Number(d.v)), o.x + sway, o.y) });
           break;
+        }
         case "rock":
           list.push({ y: o.y + 13, f: () => v.drawImage(A.rock(), o.x, o.y) });
           break;
@@ -753,10 +1095,27 @@ export class Game {
         f: () => {
           v.drawImage(A.pedestal(), px - 6, py);
           if (t) {
-            const im = this.charImg(t.avatar ?? {}, t.sprite, 0, 0, `st${t.student_id}`);
-            const g = A.golden(im, `${t.student_id}${t.sprite ? "s" : JSON.stringify(t.avatar)}`, 16, 24);
+            const tav = A.autoAvatar(t.student_id, t.avatar);
+            const im = this.charImg(tav, t.sprite, 0, 0, `st${t.student_id}`);
+            const g = A.golden(im, `${t.student_id}${t.sprite ? "s" : JSON.stringify(tav)}`, 16, 24);
             const big = s.kind === "prezident" ? 1.5 : 1;
             v.drawImage(g, px + 8 - 8 * big, py - 23 * big + 2, 16 * big, 24 * big);
+            // haykalda ham unvon belgisi: Prezidentga toj, Hokimga do'ppi
+            const cx0 = px + 8 - 8 * big, cy0 = py - 23 * big + 2;
+            const q = (x: number, y: number, w: number, h: number, c: string) => {
+              v.fillStyle = c;
+              v.fillRect(Math.round(cx0 + x * big), Math.round(cy0 + y * big), Math.ceil(w * big), Math.ceil(h * big));
+            };
+            if (s.kind === "prezident") {
+              q(4, -1, 8, 2, "#ffd84a");
+              q(4, -3, 1, 2, "#ffd84a");
+              q(7, -4, 2, 3, "#ffd84a");
+              q(11, -3, 1, 2, "#ffd84a");
+              q(7, -1, 2, 1, "#e2412f");
+            } else {
+              q(4, -1, 8, 2, "#c9921a");
+              q(5, -2, 6, 1, "#c9921a");
+            }
             if (Math.floor(this.t * 3 + s.idx) % 5 === 0) {
               v.fillStyle = "#fff6c8";
               v.fillRect(px + 3 + ((this.t * 7) % 10), py - 12, 1, 1);
@@ -795,7 +1154,7 @@ export class Game {
       list.push({
         y: by + 23,
         f: () => {
-          const img = r.sprite && A.spriteImage(r.sprite) ? this.charImg(r.avatar, r.sprite, 0, 0, r.id) : A.sleeping(r.avatar);
+          const img = r.sprite && A.spriteImage(r.sprite) ? this.charImg(r.avatar, r.sprite, 0, 0, r.id) : A.sleeping(A.autoAvatar(r.id, r.avatar));
           v.save();
           v.globalAlpha = 0.95;
           v.drawImage(img, 0, 0, 16, 18, bx, by - 3, 16, 18);
@@ -808,27 +1167,51 @@ export class Game {
       });
     }
     // o'yinchilar
-    const drawChar = (id: string, av: A.Avatar, sprite: string | null, x: number, y: number, d: A.Dir, moving: boolean, police: boolean) => {
+    const drawChar = (id: string, av: A.Avatar, sprite: string | null, x: number, y: number, d: A.Dir, moving: boolean, police: boolean, fall?: number) => {
       const fr = moving ? [1, 0, 2, 0][Math.floor(this.t * 8) % 4] : 0;
+      const ft = fall !== undefined ? (performance.now() - fall) / 1000 : -1;
       list.push({
         y,
         f: () => {
-          const img = this.charImg(av, sprite, d, fr, id);
-          v.drawImage(img, Math.round(x - 8), Math.round(y - 22), 16, 24);
-          if (police) {
-            v.fillStyle = "#1f4f91";
-            v.fillRect(Math.round(x - 4), Math.round(y - 25), 8, 2);
-            v.fillStyle = "#f5c542";
-            v.fillRect(Math.round(x - 1), Math.round(y - 25), 2, 1);
+          if (ft >= 0 && ft < 1.15) {
+            // yiqilish: oldinga ag'darilib, yulduzchalar, keyin turadi
+            const s = d === 2 ? -1 : 1;
+            const a = ft < 0.22 ? (ft / 0.22) * (Math.PI / 2) : ft < 0.85 ? Math.PI / 2 : (1 - (ft - 0.85) / 0.3) * (Math.PI / 2);
+            const img = this.charImg(av, sprite, d === 1 ? 0 : d, 0, id);
+            v.save();
+            v.translate(Math.round(x), Math.round(y));
+            v.rotate(s * a);
+            v.drawImage(img, -8, -22, 16, 24);
+            v.restore();
+            if (ft > 0.2 && ft < 0.95) {
+              const hx = x + s * 15 * Math.sin(a), hy = y - 15 * Math.cos(a) - 6;
+              for (let i = 0; i < 3; i++) {
+                const ang = this.t * 6 + (i * Math.PI * 2) / 3;
+                v.fillStyle = i === 1 ? "#ffffff" : "#f5c542";
+                const sx = Math.round(hx + Math.cos(ang) * 7), sy = Math.round(hy + Math.sin(ang) * 2.5);
+                v.fillRect(sx, sy - 1, 1, 3);
+                v.fillRect(sx - 1, sy, 3, 1);
+              }
+            }
+            return;
           }
+          // ko'z qisish: turganda vaqti-vaqti bilan
+          const blink = !moving && !sprite && d === 0 && (this.t + A.hash(id.length, id.charCodeAt(0) || 1) * 5) % 3.4 < 0.12;
+          const img = blink ? A.sleeping(A.autoAvatar(id, av)) : this.charImg(av, sprite, d, fr, id);
+          const role = this.titles.get(id) ?? (police ? "police" : null);
+          const X = Math.round(x - 8), Y = Math.round(y - 22), b = fr ? 1 : 0;
+          if (role && d !== 1) this.costume(v, role, X, Y, b, d, "back");
+          v.drawImage(img, X, Y, 16, 24);
+          if (role) this.costume(v, role, X, Y, b, d, "front");
         },
       });
     };
     for (const p of this.peers.values()) {
       if (!vis(p.rx - 8, p.ry - 24, 16, 26)) continue;
-      drawChar(p.id, p.avatar, p.sprite, p.rx, p.ry, p.d, p.m, p.police);
+      if (p.fall !== undefined && performance.now() - p.fall > 1200) p.fall = undefined;
+      drawChar(p.id, p.avatar, p.sprite, p.rx, p.ry, p.d, p.m && p.fall === undefined, p.police, p.fall);
     }
-    if (this.me) drawChar(this.me.id, this.me.avatar, this.me.sprite, this.me.x, this.me.y, this.me.d, this.me.moving, this.me.police);
+    if (this.me) drawChar(this.me.id, this.me.avatar, this.me.sprite, this.me.x, this.me.y, this.me.d, this.me.moving, this.me.police, this.me.fall);
     // hayvonlar
     for (const c of this.critters) {
       if (!vis(c.x - 7, c.y - 14, 14, 14)) continue;
@@ -850,6 +1233,16 @@ export class Game {
     }
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.f();
+    // bulut soyalari (kunduzi)
+    if (!dk.a && !this.data.rain) {
+      v.fillStyle = "rgba(20,40,30,.07)";
+      for (const c of this.clouds) {
+        v.beginPath();
+        v.ellipse(c.x, c.y, c.r, c.r * 0.45, 0, 0, Math.PI * 2);
+        v.ellipse(c.x + c.r * 0.6, c.y + 8, c.r * 0.6, c.r * 0.3, 0, 0, Math.PI * 2);
+        v.fill();
+      }
+    }
     // zarrachalar
     for (const p of this.parts) {
       const k = p.life / p.max;
@@ -868,6 +1261,26 @@ export class Game {
         v.fillStyle = p.color ?? "#f5c542";
         v.globalAlpha = 1 - k;
         v.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+        v.globalAlpha = 1;
+      } else if (p.kind === "print") {
+        v.globalAlpha = 1 - k;
+        v.fillStyle = p.color ?? "rgba(120,90,50,.3)";
+        v.fillRect(Math.round(p.x) - 1, Math.round(p.y), 2, 1);
+        v.globalAlpha = 1;
+      } else if (p.kind === "petal") {
+        v.globalAlpha = 1 - k;
+        v.fillStyle = p.color ?? "#f08bb4";
+        v.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+        v.globalAlpha = 1;
+      } else if (p.kind === "item" && p.img) {
+        v.globalAlpha = k > 0.75 ? (1 - k) * 4 : 1;
+        v.drawImage(p.img, Math.round(p.x) - 6, Math.round(p.y) - 6, 12, 12);
+        v.globalAlpha = 1;
+      } else if (p.kind === "glint") {
+        v.globalAlpha = 1 - k;
+        v.fillStyle = "#ffffff";
+        v.fillRect(Math.round(p.x), Math.round(p.y) - 2, 1, 5);
+        v.fillRect(Math.round(p.x) - 2, Math.round(p.y), 5, 1);
         v.globalAlpha = 1;
       } else if (p.kind === "smoke") {
         v.fillStyle = `rgba(236,236,242,${0.45 * (1 - k)})`;
@@ -923,6 +1336,18 @@ export class Game {
       v.setTransform(1, 0, 0, 1, 0, 0);
       v.drawImage(this.light, 0, 0);
     }
+    // o't chiroqlari (kechasi) — qorong'ilik ustidan yaltiraydi
+    if (dk.a > 0.2) {
+      v.setTransform(1, 0, 0, 1, -cx, -cy);
+      for (const p of this.parts) {
+        if (p.kind !== "fly") continue;
+        const k = p.life / p.max, b = Math.sin(k * Math.PI) * (0.6 + 0.4 * Math.sin(this.t * 7 + p.x));
+        v.fillStyle = `rgba(220,255,120,${0.25 * b})`;
+        v.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
+        v.fillStyle = `rgba(240,255,170,${b})`;
+        v.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+      }
+    }
     if (this.data.rain) {
       v.setTransform(1, 0, 0, 1, 0, 0);
       v.fillStyle = "rgba(40,60,90,.15)";
@@ -937,7 +1362,8 @@ export class Game {
   }
 
   private charCache = new Map<string, HTMLCanvasElement>();
-  private charImg(av: A.Avatar, sprite: string | null, d: A.Dir, fr: number, id: string): CanvasImageSource {
+  private charImg(av0: A.Avatar, sprite: string | null, d: A.Dir, fr: number, id: string): CanvasImageSource {
+    const av = A.autoAvatar(id, av0);
     if (sprite) {
       const im = A.spriteImage(sprite);
       if (im) {
