@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { MouseEvent } from "react";
 import { useAppPathname } from "@/lib/nav";
 import { useSession } from "@/lib/session";
-import { NAV, TELEGRAM_URL } from "./brand";
+import { NAV, NAV_EXTRA, TELEGRAM_URL } from "./brand";
 import { NavIcon } from "./NavIcon";
 import Portal from "./Portal";
 import EffectsToggle from "./EffectsToggle";
@@ -30,6 +30,8 @@ const SHORT: Record<string, string> = {
   "/shop": "Do‘kon",
   "/green-flag": "Green Flag",
   "/game": "Timo",
+  "/lessons": "Darslar",
+  "/teacher": "Sinfim",
   "/timo": "Timo",
   "/volunteer": "Volontyor",
 };
@@ -51,7 +53,7 @@ function ripple(e: MouseEvent<HTMLElement>) {
 
 export default function BottomDock() {
   const pathname = useAppPathname();
-  const { isAdmin, isStaff } = useSession();
+  const { isAdmin, isStaff, isTeacher } = useSession();
   const [more, setMore] = useState(false);
   const [hidden, setHidden] = useState(false);
   const deskRef = useRef<HTMLDivElement>(null);
@@ -64,7 +66,7 @@ export default function BottomDock() {
         : pathname === href ||
           pathname.startsWith(href + "/") ||
           // Reyting bo'limi ichidagi Sinflar va Liga sahifalari
-          (href === "/leaderboard" && (pathname.startsWith("/class-leaderboard") || pathname.startsWith("/league"))),
+          (href === "/leaderboard" && (pathname.startsWith("/class-leaderboard") || pathname.startsWith("/league") || pathname.startsWith("/school-league"))),
     [pathname]
   );
 
@@ -123,7 +125,11 @@ export default function BottomDock() {
   }, [pathname, more]);
 
   const mobileMain = [HOME, ...NAV.filter((n) => MOBILE_MAIN.includes(n.href))];
-  const mobileRest = NAV.filter((n) => !MOBILE_MAIN.includes(n.href));
+  const mobileRest = [
+    ...NAV.filter((n) => !MOBILE_MAIN.includes(n.href)),
+    ...NAV_EXTRA,
+    ...(isTeacher ? [{ href: "/teacher", label: "Sinfim", icon: "🧑‍🏫" }] : []),
+  ];
   const moreActive = mobileRest.some((n) => isActive(n.href));
 
   return (
@@ -156,6 +162,15 @@ export default function BottomDock() {
               </Link>
             );
           })}
+          {isTeacher && (
+            <>
+              <span className="mx-1 mb-2 h-8 w-px self-center bg-ink/15" aria-hidden />
+              <Link href="/teacher" onClick={ripple} data-active={isActive("/teacher")} className="dock-item group relative flex flex-col items-center gap-0.5 rounded-2xl px-3 pb-1.5 pt-2">
+                <span className="dock-icon leading-none text-accent"><NavIcon href="/teacher" className="h-[21px] w-[21px]" /></span>
+                <span className="text-[11px] font-semibold text-accent">Sinfim</span>
+              </Link>
+            </>
+          )}
           {isStaff && (
             <>
               <span className="mx-1 mb-2 h-8 w-px self-center bg-ink/15" aria-hidden />

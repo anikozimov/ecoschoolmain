@@ -38,12 +38,12 @@ export function Podium({ items, initialsOf }: { items: PodiumItem[]; initialsOf?
   );
 }
 
-export function LeaderboardSwitch({ active }: { active: "students" | "classes" | "league" }) {
+export function LeaderboardSwitch({ active }: { active: "students" | "classes" | "league" | "schools" }) {
   return (
-    <div className="inline-flex rounded-full border border-line bg-surface p-1">
+    <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-surface p-1">
       <Link
         href="/leaderboard"
-        className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+        className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${
           active === "students" ? "bg-glow text-forest-950" : "text-muted hover:text-ink"
         }`}
       >
@@ -51,7 +51,7 @@ export function LeaderboardSwitch({ active }: { active: "students" | "classes" |
       </Link>
       <Link
         href="/class-leaderboard"
-        className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+        className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${
           active === "classes" ? "bg-glow text-forest-950" : "text-muted hover:text-ink"
         }`}
       >
@@ -59,11 +59,19 @@ export function LeaderboardSwitch({ active }: { active: "students" | "classes" |
       </Link>
       <Link
         href="/league"
-        className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+        className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${
           active === "league" ? "bg-glow text-forest-950" : "text-muted hover:text-ink"
         }`}
       >
         🏅 Liga
+      </Link>
+      <Link
+        href="/school-league"
+        className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${
+          active === "schools" ? "bg-glow text-forest-950" : "text-muted hover:text-ink"
+        }`}
+      >
+        🏛️ Maktablar
       </Link>
     </div>
   );

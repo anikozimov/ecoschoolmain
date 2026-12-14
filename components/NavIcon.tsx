@@ -1,5 +1,10 @@
 import {
+  AlertTriangle,
   BookOpen,
+  BookOpenCheck,
+  Megaphone,
+  Lock,
+  Presentation,
   CalendarDays,
   ClipboardCheck,
   FileText,
@@ -44,6 +49,9 @@ const ICONS: Record<string, LucideIcon> = {
   "/calendar": CalendarDays,
   "/volunteer": HandHeart,
   "/mentors": GraduationCap,
+  "/lessons": BookOpenCheck,
+  "/teacher": Presentation,
+  "/school-league": School,
   telegram: Send,
   admin: Settings,
   "/admin": LayoutDashboard,
@@ -63,6 +71,10 @@ const ICONS: Record<string, LucideIcon> = {
   "/admin/content": PenLine,
   "/admin/audit": ShieldCheck,
   "/admin/game-monitor": Gamepad2,
+  "/admin/lessons": BookOpenCheck,
+  "/admin/broadcast": Megaphone,
+  "/admin/privacy": Lock,
+  "/admin/errors": AlertTriangle,
 };
 
 export function NavIcon({ href, className = "h-5 w-5" }: { href: string; className?: string }) {

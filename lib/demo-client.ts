@@ -5,6 +5,7 @@
  */
 
 import { DemoChannel, demoGameRpc, demoTables } from "@/lib/pixel/demo-game";
+import { createPlatformDemo } from "@/lib/demo-platform";
 
 const UID = "demo-user-0001";
 const USER = { id: UID, email: "demo@ecoschool.uz", aud: "authenticated", role: "authenticated", user_metadata: {} };
@@ -143,6 +144,7 @@ let myVote: number | null = null;
 let timoOutfit = "leaf";
 let demoSessionGone = false;
 const DEMO_FILES: Record<string, string> = {};
+const PLATFORM = createPlatformDemo(DB, UID);
 const GAME = { best: 0, rewarded: false };
 
 const RPC: Record<string, (p: any) => any> = {
@@ -394,6 +396,7 @@ class Query {
   is(c: string, v: any) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
   gte(c: string, v: any) { this.filters.push((r) => r[c] >= v); return this; }
   in(c: string, v: any[]) { this.filters.push((r) => v.includes(r[c])); return this; }
+  not(c: string, op: string, v: any) { this.filters.push((r) => (op === "is" ? (r[c] ?? null) !== v : r[c] !== v)); return this; }
   order(col: string, o?: { ascending?: boolean }) { this.orderBy = { col, asc: o?.ascending !== false }; return this; }
   limit(n: number) { this.lim = n; return this; }
   maybeSingle() { this.singleMode = "maybe"; return this; }
@@ -527,7 +530,7 @@ export function createDemoClient(): any {
     rpc: (name: string, params?: any) =>
       new Promise((r) => setTimeout(r, 120)).then(() => {
         try {
-          const fn = demoGameRpc[name] ?? RPC[name];
+          const fn = demoGameRpc[name] ?? PLATFORM[name] ?? RPC[name];
           return { data: fn ? fn(params ?? {}) ?? null : [], error: null };
         } catch (e: any) {
           return { data: null, error: { message: e.message } };

@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase";
 import { formatDate, useSession } from "@/lib/session";
 import { Avatar } from "@/components/Avatar";
 import { Devices } from "@/components/profile/Devices";
+import { PlatformPanel } from "@/components/profile/PlatformPanel";
 import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { LoginRequired, Skeleton, StatusBadge, type Status } from "@/components/ui";
 import { formatHours } from "@/lib/volunteer";
@@ -27,7 +28,7 @@ type Activity = {
 
 export default function ProfilePage() {
   const router = useAppRouter();
-  const { user, profile, isAdmin, isStaff, isOwner, isVolunteer, loading } = useSession();
+  const { user, profile, isAdmin, isStaff, isOwner, isVolunteer, isTeacher, loading } = useSession();
   const [supabase] = useState(() => createClient());
   const [activity, setActivity] = useState<Activity[]>([]);
   const [activityLoading, setActivityLoading] = useState(true);
@@ -155,7 +156,7 @@ export default function ProfilePage() {
             </button>
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-leaf-300">
-                {isOwner ? "Bosh admin" : isAdmin ? "Administrator" : isStaff ? "Tekshiruvchi" : isVolunteer ? "Volontyor" : "Eko-qahramon"}
+                {isOwner ? "Bosh admin" : isAdmin ? "Administrator" : isStaff ? "Tekshiruvchi" : isTeacher ? "Sinf rahbari" : isVolunteer ? "Volontyor" : "Eko-qahramon"}
               </p>
               <h1 className="mt-1 text-3xl font-semibold sm:text-4xl">{profile?.full_name || "Foydalanuvchi"}</h1>
               <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
@@ -171,6 +172,9 @@ export default function ProfilePage() {
           <div className="flex flex-wrap gap-2">
             {isStaff && (
               <Link href="/admin" className="btn btn-lime">⚙️ {isAdmin ? "Admin panel" : "Tekshiruv paneli"}</Link>
+            )}
+            {isTeacher && (
+              <Link href="/teacher" className="btn btn-lime">🧑‍🏫 Sinfim paneli</Link>
             )}
             <button type="button" onClick={() => setEditOpen(true)} className="btn bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20">
               Profilni tahrirlash
@@ -247,13 +251,14 @@ export default function ProfilePage() {
             <span className="text-accent">→</span>
           </Link>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             {[
               { href: "/challenges", icon: "🎯", label: "Challenge" },
+              { href: "/lessons", icon: "📖", label: "Darslar" },
               { href: "/recycling", icon: "♻️", label: "Recycling" },
               { href: "/research", icon: "📚", label: "Tadqiqot" },
             ].map((a) => (
-              <Link key={a.href} href={a.href} className="card card-hover flex flex-col items-center gap-2 p-4 text-center">
+              <Link key={a.href} href={a.href} className="card card-hover flex flex-col items-center gap-2 px-1 py-4 text-center">
                 <span className="text-2xl">{a.icon}</span>
                 <span className="text-xs font-extrabold">{a.label}</span>
               </Link>
@@ -325,6 +330,9 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      <div className="mt-6">
+        <PlatformPanel />
+      </div>
       <div className="mt-6">
         <Devices />
       </div>

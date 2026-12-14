@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import timoImg from "@/public/timo.webp";
 import Link from "next/link";
+import { useSession } from "@/lib/session";
 import { DEMO, hashQuery, useAppRouter } from "@/lib/nav";
 import { createClient } from "@/lib/supabase";
 import { Alert, Spinner } from "@/components/ui";
@@ -15,6 +16,7 @@ type SchoolClass = { class_name: string };
 export default function LoginPage() {
   const router = useAppRouter();
   const [supabase] = useState(() => createClient());
+  const { refresh } = useSession();
 
   const [mode, setMode] = useState<"register" | "login">("login");
   const [name, setName] = useState("");
@@ -23,6 +25,8 @@ export default function LoginPage() {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [parentOk, setParentOk] = useState(false);
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classesLoading, setClassesLoading] = useState(false);
@@ -97,6 +101,7 @@ export default function LoginPage() {
       const uErr = usernameError(login);
       if (uErr) return setError(uErr);
       if (password.length < 8) return setError("Parol kamida 8 ta belgidan iborat bo‘lishi kerak.");
+      if (!consent || !parentOk) return setError("Maxfiylik siyosatiga rozilik bering va ota-onangiz xabardor ekanini belgilang.");
     } else if (!login.trim()) {
       return setError("Loginingizni kiriting.");
     }
@@ -139,6 +144,9 @@ export default function LoginPage() {
         }
 
         if (data.session) {
+          // Rozilik ro'yxatdan o'tishda berildi — bazaga yozamiz (xato bo'lsa, rozilik oynasi keyin baribir so'raydi)
+          await supabase.rpc("accept_privacy", { p_parent: parentOk }).then(() => undefined, () => undefined);
+          await refresh();
           router.push("/profile");
           router.refresh();
         } else {
@@ -386,6 +394,21 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
+            {mode === "register" && (
+              <div className="space-y-2">
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-6">
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#1f7a45]" />
+                  <span>
+                    <Link href="/privacy" target="_blank" className="font-bold text-accent underline">Maxfiylik siyosati</Link>ni o‘qidim va roziman.
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-6">
+                  <input type="checkbox" checked={parentOk} onChange={(e) => setParentOk(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#1f7a45]" />
+                  <span>Ota-onam (vasiyim) ro‘yxatdan o‘tayotganimni biladi va rozi.</span>
+                </label>
+              </div>
+            )}
 
             {error && <Alert tone="error">{error}</Alert>}
             {message && <Alert tone="success">{message}</Alert>}

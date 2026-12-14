@@ -3,6 +3,7 @@ import SiteFooter from "@/components/SiteFooter";
 import BottomDock from "@/components/BottomDock";
 import { ScrollProgress } from "@/components/effects";
 import TimoBuddy from "@/components/timo/TimoBuddy";
+import ConsentGate from "@/components/ConsentGate";
 
 export default function SiteLayout({ children }: LayoutProps<"/">) {
   return (
@@ -13,6 +14,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
       <SiteFooter />
       <BottomDock />
       <TimoBuddy />
+      <ConsentGate />
     </>
   );
 }

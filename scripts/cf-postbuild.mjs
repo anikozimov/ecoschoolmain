@@ -32,6 +32,18 @@ ${security}
 /admin/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
+
+/sw.js
+  Cache-Control: no-cache
+  Content-Type: application/javascript; charset=utf-8
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+
+/parent/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
 `;
 
 const redirects = `# Avtomatik yaratilgan (scripts/cf-postbuild.mjs)

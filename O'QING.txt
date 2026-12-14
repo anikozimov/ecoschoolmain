@@ -1,76 +1,98 @@
-ECO SCHOOL — TO'LIQ YANGILANISH (14-dekabr)
-============================================
-Bu arxiv 30-noyabrdan keyingi BARCHA o'zgarishlarni o'z ichiga oladi
-(Pixel Olami, garderob, effektlar, tuzatishlar va bugungi menyu o'zgarishlari).
-Shu birini yuklang.
+ECO SCHOOL — 14-dekabr "Platforma+" yangilanishi
+=================================================
 
-1) SUPABASE — SQL (ketma-ket; ishga tushirganlaringizni qayta qilish shart emas,
-   lekin qayta ishga tushirish ham xavfsiz):
-   a) supabase/migrations/20261213_pixel_olami.sql      (o'yin)
-   b) supabase/migrations/20261213b_pixel_garderob.sql  (garderob — hali qilmagan
-      bo'lsangiz, albatta ishga tushiring, aks holda yangi kiyimlar saqlanmaydi)
-   Bugungi menyu o'zgarishlari uchun yangi SQL KERAK EMAS.
-   Supabase → Realtime sozlamalarida "Allow public access" o'chirilgan bo'lsin.
+NIMA QO'SHILDI
+--------------
+1. 🔔 Bildirishnomalar — sarlavhadagi qo'ng'iroqcha. Challenge / recycling / tadqiqot /
+   volontyorlik tasdiqlansa yoki rad etilsa, EcoShop mukofoti topshirilsa, yangi tadbir
+   qo'shilsa — avtomatik xabar keladi. Admin, tekshiruvchi va sinf rahbari e'lon yubora oladi
+   (Admin panel → "E'lon yuborish"). Telegram'ga ham yuborish mumkin (pastdagi 4-qadam).
+2. 🔒 Maxfiylik: /privacy sahifasi; ro'yxatdan o'tishda va eski foydalanuvchilarga bir marta
+   rozilik oynasi; Profil → "Ma'lumotlarim": yuklab olish (JSON) va hisobni o'chirish so'rovi;
+   Admin panel → "Maxfiylik so'rovlari" (bosh admin foydalanuvchini butunlay o'chiradi).
+3. 📖 Eko-darslar (/lessons): 6 ta tayyor dars, har birida 5 savollik test. 80% to'g'ri →
+   XP (1-urinish 100%, 2-si 75%, keyin 50%). To'g'ri javoblar faqat serverda — brauzerdan
+   ko'rib bo'lmaydi. Admin panel → "Eko-darslar" — yangi dars va savol qo'shish.
+4. 🧑‍🏫 Sinf rahbari paneli (/teacher): o'z sinfi o'quvchilari — haftalik XP, darslar,
+   recycling, o'yinda o'tkazilgan vaqt (⚠️ haddan ko'p o'ynaganlar), ota-ona tasdig'i,
+   Excel (CSV) yuklab olish, sinfga e'lon.
+   Qanday tayinlanadi: Admin → Foydalanuvchilar → odamni tanlang → rol "Sinf rahbari".
+   Uning profilidagi SINF — u rahbarlik qiladigan sinf bo'lishi kerak.
+5. 👨‍👩‍👧 Ota-onaga haftalik hisobot: o'quvchi Profil → "Ota-ona uchun" → havola yaratadi →
+   ota-onaga yuboradi. Ota-ona kirishsiz /parent sahifasida hisobotni ko'radi va roziligini
+   tasdiqlaydi. Telegram ulansa — har yakshanba 19:00 da Telegram'ga ham keladi.
+6. 📲 PWA: sayt telefonga ilova sifatida o'rnatiladi (Profil → "Telefonga o'rnatish"),
+   internet uzilsa chiroyli "Internet yo'q" sahifasi chiqadi.
+7. 🏛️ Maktablararo liga (Reyting → "Maktablar"): o'quvchi boshiga o'rtacha XP bo'yicha.
+8. 🩺 Sayt xatolari jurnali (Admin → "Sayt xatolari"): foydalanuvchi brauzerida xato
+   bo'lsa, avtomatik yoziladi. Sentry kabi pullik xizmat kerak emas.
++  Menyu qisqardi: Taqvim va Mentorlar "Ko'proq" menyusi va sahifa pastiga o'tdi,
+   o'rniga "Darslar" qo'shildi. Eski ishlatilmaydigan kod o'chirildi.
 
-2) GITHUB: app, components, lib, supabase papkalarini tuzilmasi bilan yuklang.
 
-BUGUN O'ZGARDI
- • Eco Liga — asosiy menyudan olindi, endi "Reyting" ichida uchinchi bo'lim:
-   👤 O'quvchilar · 🏫 Sinflar · 🏅 Liga. Liga sahifasida ham menyuda "Reyting"
-   yonib turadi.
- • Green Flag — butunlay olib tashlandi: menyudan, admin paneldan, hisobotdan.
-   Eski /green-flag havolasi bosh sahifaga o'tadi. Admin "Hisobot (PDF)" endi
-   umumiy "Maktab hisoboti" (recycling, tadqiqot, tadbir, volontyorlik).
- • Volontyorlar — asosiy menyudan olindi. Volontyor (admin rolini bergan
-   o'quvchi) profilida "🤝 Volontyor · N soat" belgisi va "Volontyor ishlarim"
-   kartasi turadi — ish soatini o'sha yerdan yozadi. Admin tomoni o'zgarmadi.
- • EcoShop yaxshilandi:
-   – XP, EcoCoin va o'yin tangasi farqi tushuntirildi; buyurtma bosqichlari aniq;
-   – "Olishim mumkin" filtri va har bir mukofotga qancha to'planganini ko'rsatuvchi chiziq;
-   – buyurtma topshirilganda o'quvchiga "🎉 topshirildi" xabari;
-   – do'kon bo'sh bo'lsa, admin bir bosishda 6 ta namuna mukofot qo'shadi
-     (Admin → EcoShop → Mahsulotlar), keyin narx/sonini o'zgartiradi.
-   – Server tomoni (EcoCoin hisobi, ikki marta sotib olishdan himoya) avvalgidek.
+KIBERXAVFSIZLIK TEKSHIRUVI — TOPILGAN VA TUZATILGAN
+---------------------------------------------------
+1. Tekshiruvchi (mentor) BARCHA maktablarning o'quvchilari profilini ko'rardi va boshqa
+   maktab ishlarini tasdiqlay olardi → endi faqat o'z maktabi.
+2. Tekshiruvchi o'z nomidan "tasdiqlangan" topshiriq yozib, o'ziga ball bera olardi →
+   endi hech kim (bosh admindan tashqari) o'z ishini o'zi tasdiqlay olmaydi.
+3. Maktabi belgilanmagan foydalanuvchi boshqa maktab volontyorlari ro'yxatini ko'rardi →
+   tuzatildi.
+4. 22 ta ichki baza funksiyasi kirmagan foydalanuvchiga (anon) ochiq edi → yopildi.
+5. Ishlab chiqish kutubxonalarida (cross-spawn, minimatch) yangi zaifliklar → yangilandi
+   (package-lock.json). Sayt kutubxonalarida zaiflik yo'q (npm audit: 0).
+Yangi funksiyalar ham tekshirildi: bildirishnomani qo'lda yozib bo'lmaydi, test javoblari
+yashirin, ota-ona tokeni 128-bit va bekor qilinadi, xatolar jurnaliga token/parametr
+yozilmaydi, Telegram bot faqat maxfiy sarlavha bilan ishlaydi, e'lon havolasi faqat sayt
+ichiga. Sinovlar: baza — 64 + avvalgi 316 ta, bot — 12 ta, brauzer — 2 ekran o'lchamida.
 
-TEKSHIRUV (14-dekabr)
- • TypeScript va ESLint: 0 xato. Cloudflare build: muvaffaqiyatli. npm audit: 0 zaiflik.
- • Server testlari: 103+26+14+11+31 (sayt) va 131 (o'yin) — hammasi o'tdi;
-   SQL fayllar eski bazaga 2 marta xatosiz qo'yildi.
- • Xarita testlari 49/49.
- • Kompyuter (1440) va telefon (390): bosh sahifa, reyting 3 bo'limi, liga,
-   do'kon, profil, hisobot, admin do'kon — xato yo'q.
- • 21 sahifa va 11 ta oynada yozish maydonlari to'liq yoziladi; telefonda chat ishlaydi.
- • Pixel Olami: 19 ta holat (ekish, sug'orish, portal, bozor, politsiya...) — xato yo'q.
- • Maxfiy kalit yoki .env fayl arxivda yo'q.
 
-SHA-256
-1613e6c1db1123f2fcb486b14ba6d896909e5dddb5866fc2d6506efbfb19aed6  ./app/(site)/game/page.tsx
-ed0dbcd46bd022eade03717d0ad95fc5f2342b078822b90c0fc5e1fdee13d2f0  ./app/(site)/green-flag/page.tsx
-5c6eb2610d92232fc08fe8fd2c2141adef691535d8d56aa5853d1c6023d2ed19  ./app/(site)/league/page.tsx
-f58de1230e253b2c6aa6af82e1981a88a8974a380c0c513799fa8fd24320e1a3  ./app/(site)/profile/page.tsx
-d9a7d853a5d0c77d008c4aa8a8dbd38a2575250606b306f8c72d99cb9b1c2518  ./app/(site)/shop/page.tsx
-da3bcc916a33692a68063a430c5886c67f8c124bc3f18db559a603e100f1bdfa  ./app/admin/game-monitor/page.tsx
-797b56cbaa1c0c09e48e05602f111d5f721344ed691a5eda7f578b947e54b387  ./app/admin/greenflag/page.tsx
-ee81e84bf8637a203a90dedcf59c91ed6cc8455d3e950d0aa918d8ad99eca1df  ./app/admin/report/page.tsx
-6f2dd28754f09dd762218057c4ba8b14efe2e652e455bde6d4fc0b10135f7a73  ./app/admin/shop/page.tsx
-82d4d6feb409f55b55b742591fd6804b736a681aa7ec23149fd9b7e850ff2071  ./app/globals.css
-03451a7b96114f0f37b7070c480ecca36b9f7a556efcdf84c960237193609dc5  ./components/BottomDock.tsx
-7c2186da6e94e6fe3cc47c12089ccdbb7960ed5f694bd460367e1f424d838661  ./components/NavIcon.tsx
-3d361f48679c026ea87939d06795b8fbb2c20e4a127a5dcde793010d9643ff14  ./components/Podium.tsx
-4bc6c78f72ed3a60c4cfdee594760752fe7336744f8d5ef9249754b7d820ffe4  ./components/admin/AdminShell.tsx
-3b183968df1232873d3bce62225d0d34d010c642cf3582a33955a89c25bf5283  ./components/brand.tsx
-8e03e1d27da21ace175172fe21ed83438336d73a0a18684290310c8a6449aad5  ./components/demo/DemoApp.tsx
-8ae49213b0efad0bd7c59ba774a318bf5c8fc30381ed56d0d1ef7d2a44375b93  ./components/pixel/Panels.tsx
-0366d7f8a9e20e397773f8d7e0f72d2502f9a15ca91b169a0e4d2fe226f6cabc  ./components/pixel/PixelGame.tsx
-1304faf51cfcf22cbd1b16a650d6e32af8f0acc8f3bc7a7a59435a267979728e  ./components/pixel/Spectator.tsx
-61179006a15d4290e4639ba24cdd0438d9abf0136b3c7a7b35f0a310a7c359e1  ./components/ui.tsx
-8b118c0401a80d1a03ed52c0242a9c4064e44557f5f96040cf55d26f69941900  ./lib/demo-client.ts
-67a27972f83f6cfab8b8c05f6e30681186363b67216269ed8cbe9bc90a50bf1c  ./lib/pixel/art.ts
-6f7325e770575c6a95fe0a20d878ae1bc1e4510844cbf6370c1aa7edba74da31  ./lib/pixel/demo-game.ts
-77b788f284d91fe96c9e170a38e1dcdcb9810199aa98f26ad3eae9e97c2551ab  ./lib/pixel/engine.ts
-c6dc041c44b53f929b80fa536846bc4845d8feb38664881b9a8d44223243ea5a  ./lib/pixel/net.ts
-2622eb12df434d908a5f96325001d3662a70b4cb3e64de88e2299c565f466e00  ./lib/pixel/sfx.ts
-474be0459611b256734cbe5ded7376e6f9f7ea30eacef75baecd49d9f810d624  ./lib/pixel/world.ts
-1cb5fa44b3a0e94b02828ea82a2d5bb72dc218c589ed74005aeb944e6ca9f976  ./supabase/migrations/20261213_pixel_olami.sql
-149fb0ea51ccfc260df54a703af5fc76973bc688e8997dd38e789d56af0db92f  ./supabase/migrations/20261213b_pixel_garderob.sql
-485d10e4255b74e69335f5399db73b03324abfdeb58fca13a5d9a28fd04a861b  ./supabase/schema.sql
+O'RNATISH TARTIBI
+-----------------
+1-QADAM. GitHub'ga fayllarni yuklang ("Add files via upload", papkalar tuzilishi saqlansin).
+
+2-QADAM. GitHub'da quyidagi ESKI papka/fayllarni O'CHIRING (endi ishlatilmaydi):
+   • lib/ecocity/            (butun papka)
+   • components/ecocity/     (butun papka)
+   • lib/greenflag.ts
+   (Fayl ustiga bosing → ⋯ → "Delete file". Papkadagi har bir faylni o'chirsangiz, papka
+   o'zi yo'qoladi.)
+
+3-QADAM. Supabase → SQL Editor → New query →
+   supabase/migrations/20261214_platform_plus.sql faylining HAMMASINI qo'yib "Run".
+   (Avvalgi 20261213_pixel_olami.sql va 20261213b_pixel_garderob.sql ishga tushgan bo'lishi
+   kerak.) Qayta ishga tushirish xavfsiz.
+   Shundan so'ng saytga kirgan har bir foydalanuvchi bir marta rozilik oynasini ko'radi.
+
+4-QADAM (IXTIYORIY). Telegram bot — buni keyinroq ham qilsa bo'ladi. Bo'lmasa sayt
+   bildirishnomalari baribir ishlaydi.
+   a) Telegram'da @BotFather → /newbot → nom va username bering (masalan ecoschool_uz_bot).
+      Bergan TOKENni hech kimga ko'rsatmang va GitHub'ga yozmang.
+   b) O'zingiz 2 ta uzun tasodifiy so'z o'ylab toping (kamida 24 belgi, faqat lotin harf va
+      raqam): WEBHOOK_SECRET va HOOK_SECRET.
+   c) Supabase → Edge Functions → "Deploy a new function" → "Via Editor" → nomi: telegram.
+      supabase/functions/telegram/index.ts faylini to'liq qo'ying → Deploy.
+      Funksiya sozlamalarida "Verify JWT" (Enforce JWT) ni O'CHIRING.
+   d) Supabase → Edge Functions → Secrets → qo'shing:
+        TELEGRAM_BOT_TOKEN       = BotFather bergan token
+        TELEGRAM_WEBHOOK_SECRET  = WEBHOOK_SECRET
+        ECO_HOOK_SECRET          = HOOK_SECRET
+        SITE_URL                 = https://ecoschool.uz
+      (SUPABASE_URL va SUPABASE_SERVICE_ROLE_KEY ni Supabase o'zi beradi — qo'shmang.)
+   e) Brauzerda bitta havolani oching (TOKEN, REF va WEBHOOK_SECRET o'rniga o'zingiznikini):
+      https://api.telegram.org/botTOKEN/setWebhook?url=https://REF.supabase.co/functions/v1/telegram&secret_token=WEBHOOK_SECRET&allowed_updates=["message"]
+      Javobda "ok":true chiqishi kerak. (REF = jsafyeybebvtqvmicxcv)
+   f) supabase/migrations/20261214b_telegram_optional.sql ni oching, <PROJECT_REF> va
+      <HOOK_SECRET> ni almashtirib, SQL Editor'da ishga tushiring. Bu faylni qiymatlar
+      bilan GitHub'ga YUKLAMANG.
+      (Agar "pg_cron" xatosi chiqsa: Database → Extensions → pg_cron va pg_net ni yoqing.)
+   g) Cloudflare → Workers → eco-school → Settings → Build variables:
+        NEXT_PUBLIC_TELEGRAM_BOT = botning username'i (@ belgisisiz)
+      → qayta deploy. Shundan keyin Profilda "Telegram'ni ulash" tugmasi chiqadi.
+
+5-QADAM. Tekshiring: saytga kiring → 🔔 qo'ng'iroqcha → /lessons → bitta dars →
+   Profil → "Sozlamalar va xavfsizlik". Admin panelda: Eko-darslar, E'lon yuborish,
+   Maxfiylik so'rovlari, Sayt xatolari.
+
+MUHIM: service_role kalitini hech qachon saytga, GitHub'ga yoki Telegram'ga qo'ymang.
+U faqat Supabase Edge Function ichida avtomatik mavjud.

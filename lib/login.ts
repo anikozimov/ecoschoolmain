@@ -39,5 +39,6 @@ export const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
   mentor: "Tekshiruvchi",
   volunteer: "Volontyor",
+  teacher: "Sinf rahbari",
   student: "O‘quvchi",
 };

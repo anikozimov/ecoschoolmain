@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Logo, NAV, TELEGRAM_URL } from "./brand";
+import { Logo, NAV, NAV_EXTRA, TELEGRAM_URL } from "./brand";
 
 export default function SiteFooter() {
   return (
@@ -25,7 +25,7 @@ export default function SiteFooter() {
         <div>
           <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-leaf-300">Bo‘limlar</p>
           <ul className="mt-4 space-y-2.5 text-sm">
-            {NAV.map((item) => (
+            {[...NAV, ...NAV_EXTRA].map((item) => (
               <li key={item.href}>
                 <Link href={item.href} className="transition hover:text-leaf-300">
                   {item.label}
@@ -49,8 +49,18 @@ export default function SiteFooter() {
               </Link>
             </li>
             <li>
+              <Link href="/school-league" className="transition hover:text-leaf-300">
+                Maktablararo liga
+              </Link>
+            </li>
+            <li>
               <Link href="/login" className="transition hover:text-leaf-300">
                 Kirish / Ro‘yxatdan o‘tish
+              </Link>
+            </li>
+            <li>
+              <Link href="/privacy" className="transition hover:text-leaf-300">
+                Maxfiylik siyosati
               </Link>
             </li>
           </ul>

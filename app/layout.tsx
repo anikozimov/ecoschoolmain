@@ -7,6 +7,8 @@ import Ambient from "@/components/Ambient";
 import DemoRoot from "@/components/demo/DemoRoot";
 import SetupNotice from "@/components/SetupNotice";
 import { PERF_SCRIPT } from "@/lib/perf";
+import ErrorReporter from "@/components/ErrorReporter";
+import PwaRegister from "@/components/PwaRegister";
 
 const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
 // Kalitlar yo'q bo'lsa sayt qulamasdan, sozlash yo'riqnomasini ko'rsatadi
@@ -23,6 +25,8 @@ export const metadata: Metadata = {
     icon: [{ url: "/eco-logo.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: "/eco-logo-apple.png",
   },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "ECO SCHOOL", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -38,6 +42,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col">
         <Ambient />
+        {CONFIGURED && <ErrorReporter />}
+        <PwaRegister />
         {CONFIGURED ? <SessionProvider>{DEMO ? <DemoRoot /> : children}</SessionProvider> : <SetupNotice />}
       </body>
     </html>

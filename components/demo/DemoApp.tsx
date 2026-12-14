@@ -31,6 +31,16 @@ import GreenFlag from "@/app/(site)/green-flag/page";
 import Certificate from "@/app/(site)/certificate/page";
 import Game from "@/app/(site)/game/page";
 import Volunteer from "@/app/(site)/volunteer/page";
+import Lessons from "@/app/(site)/lessons/page";
+import Teacher from "@/app/(site)/teacher/page";
+import Parent from "@/app/(site)/parent/page";
+import Privacy from "@/app/(site)/privacy/page";
+import SchoolLeague from "@/app/(site)/school-league/page";
+import AdminLessons from "@/app/admin/lessons/page";
+import AdminBroadcast from "@/app/admin/broadcast/page";
+import AdminPrivacy from "@/app/admin/privacy/page";
+import AdminErrors from "@/app/admin/errors/page";
+import ConsentGate from "@/components/ConsentGate";
 import Login from "@/app/login/page";
 import AdminHome from "@/app/admin/page";
 import AdminChallenges from "@/app/admin/challenges/page";
@@ -68,6 +78,11 @@ const SITE: Record<string, ComponentType> = {
   "/timo": TimoPage,
   "/game": Game,
   "/volunteer": Volunteer,
+  "/lessons": Lessons,
+  "/teacher": Teacher,
+  "/parent": Parent,
+  "/privacy": Privacy,
+  "/school-league": SchoolLeague,
 };
 const ADMIN: Record<string, ComponentType> = {
   "/admin": AdminHome,
@@ -88,6 +103,10 @@ const ADMIN: Record<string, ComponentType> = {
   "/admin/greenflag": AdminGreenFlag,
   "/admin/report": AdminReport,
   "/admin/volunteers": AdminVolunteers,
+  "/admin/lessons": AdminLessons,
+  "/admin/broadcast": AdminBroadcast,
+  "/admin/privacy": AdminPrivacy,
+  "/admin/errors": AdminErrors,
 };
 
 export default function DemoApp() {
@@ -143,6 +162,7 @@ export default function DemoApp() {
       <SiteFooter />
       <BottomDock />
       <TimoBuddy />
+      <ConsentGate />
     </>
   );
 }

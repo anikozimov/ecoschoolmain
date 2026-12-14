@@ -15,6 +15,8 @@ export type Profile = {
   username?: string | null;
   is_owner?: boolean | null;
   avatar_url?: string | null;
+  /** undefined — ustun hali yo‘q (migratsiya ishga tushmagan); null — rozilik berilmagan */
+  privacy_accepted_at?: string | null;
 };
 
 export type SessionState = {
@@ -27,6 +29,8 @@ export type SessionState = {
   /** Admin yoki mentor — admin panelga kira oladi */
   isStaff: boolean;
   isVolunteer: boolean;
+  /** Sinf rahbari: o‘z sinfi panelini ko‘radi */
+  isTeacher: boolean;
   /** Bosh admin (Supabase'da tayinlangan) */
   isOwner: boolean;
   loading: boolean;
@@ -54,7 +58,7 @@ function useSessionLoader(): SessionState {
         const base = "full_name, class_name, school_code, school_id, points, role";
         // Yangi ustunlar (migratsiya ishga tushirilmagan bo'lsa — bosqichma-bosqich eskiroq ustunlar)
         let profileData: unknown = null;
-        for (const cols of [`${base}, username, is_owner, avatar_url`, `${base}, username, is_owner`, base]) {
+        for (const cols of [`${base}, username, is_owner, avatar_url, privacy_accepted_at`, `${base}, username, is_owner, avatar_url`, `${base}, username, is_owner`, base]) {
           const r = await supabase.from("profiles").select(cols).eq("id", currentUser.id).maybeSingle();
           if (!r.error) {
             profileData = r.data;
@@ -91,6 +95,7 @@ function useSessionLoader(): SessionState {
     isMentor: profile?.role === "mentor",
     isStaff: profile?.role === "admin" || profile?.role === "mentor",
     isVolunteer: profile?.role === "volunteer",
+    isTeacher: profile?.role === "teacher",
     isOwner: profile?.role === "admin" && !!profile?.is_owner,
     loading,
     refresh: load,

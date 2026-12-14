@@ -20,11 +20,12 @@ type Student = {
   avatar_url?: string | null;
 };
 
-const ROLES = ["student", "volunteer", "admin"] as const;
+const ROLES = ["student", "volunteer", "teacher", "admin"] as const;
 const ROLE_TEXT: Record<string, string> = {
   student: "Oddiy foydalanuvchi: topshiriq yuboradi, ball to‘playdi.",
   mentor: "Topshiriqlarni tekshiradi (eski rol).",
   volunteer: "Qilgan ishini va necha soat ishlaganini yuboradi, admin tekshiradi. O‘quvchilar reytingida qatnashmaydi.",
+  teacher: "Sinf rahbari: o‘z sinfi o‘quvchilarining faolligini ko‘radi va sinfga e’lon yuboradi. Profilidagi sinf — u rahbarlik qiladigan sinf bo‘lsin.",
   admin: "Hamma narsani boshqaradi: topshiriqlar, sahifalar, maktablar, foydalanuvchilar.",
 };
 
@@ -195,6 +196,7 @@ export default function AdminStudentsPage() {
           <option value="all">Barcha rollar</option>
           <option value="student">O‘quvchilar</option>
           <option value="volunteer">Volontyorlar</option>
+          <option value="teacher">Sinf rahbarlari</option>
           <option value="admin">Adminlar</option>
         </select>
         <select value={cls} onChange={(e) => setCls(e.target.value)} className="input py-2.5 md:max-w-[180px]" aria-label="Sinf">
@@ -235,6 +237,8 @@ export default function AdminStudentsPage() {
                       <span className="chip ml-2 bg-glow align-middle text-forest-950">Admin</span>
                     ) : s.role === "volunteer" ? (
                       <span className="chip ml-2 bg-[#fbf1da] align-middle text-forest-950">🤝 Volontyor</span>
+                    ) : s.role === "teacher" ? (
+                      <span className="chip ml-2 bg-sky-100 align-middle text-sky-500">🧑‍🏫 Sinf rahbari</span>
                     ) : s.role === "mentor" ? (
                       <span className="chip ml-2 bg-sky-300 align-middle text-forest-950">Tekshiruvchi</span>
                     ) : null}
